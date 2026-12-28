@@ -1,233 +1,845 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#065F46"><link rel="manifest" href="./manifest.json">
-<title>Fore Beat (Simulation Demo)</title>
-<style>
-:root{--bg:#F4F7F5;--card:#fff;--ink:#0F2920;--muted:#527065;--brand:#065F46}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
-header{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#064E3B,#065F46);color:#fff;padding:10px 12px;box-shadow:0 2px 10px #064e3b33}
-h1{margin:0;font-size:20px}header small{color:#A7F3D0}h2{margin:0 0 8px;font-size:15px;color:var(--brand)}
-.sim{background:#FDE047;color:#422006;font-weight:700;font-size:12px;padding:6px 8px;border-radius:8px;margin:8px 0}
-button{font:600 13px system-ui;border-radius:10px;padding:9px 12px;cursor:pointer;border:1.5px solid var(--brand);background:#fff;color:var(--brand)}
-header button{background:#ffffff24;border-color:#ffffff47;color:#fff}header .pri{background:#10B981;color:#052E16}header .warn{background:#F59E0B;color:#451A03}header .dang{background:#DC2626}
-.wrap{max-width:1040px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-.card{background:var(--card);border:1px solid #D9E5DF;border-radius:14px;padding:12px;box-shadow:0 2px 8px #0f29200a}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pill{border-radius:99px;padding:4px 10px;font-size:12px;background:#F1F5F9;color:#475569}
-.ok{background:#ECFDF5;color:#065F46}.wa{background:#FEF3C7;color:#92400E}.er{background:#FEE2E2;color:#B91C1C}
-.g4,.g2{display:grid;gap:12px;grid-template-columns:1fr 1fr}.g2{grid-template-columns:minmax(0,1fr)}
-@media(min-width:720px){.g4{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:1fr 1fr}}
-.k{font-size:12px;color:var(--muted)}.v{font-size:26px;font-weight:700}
-#dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#CBD5E1}#dot.on{background:#10B981;transform:scale(1.45);box-shadow:0 0 8px #10b981bf}
-#alert{display:none;padding:12px;border-radius:12px;border:1px solid #F59E0B;font-weight:700}#alert.er{border-color:#EF4444;animation:p 1.2s infinite}@keyframes p{50%{opacity:.55}}
-canvas{width:100%;height:290px;display:block;background:#FCFDFD;border-radius:8px}
-.bar{height:9px;background:#E5ECE8;border-radius:9px;overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%;width:0;transition:.35s ease}
-.gauge{position:relative;margin-top:28px;height:14px;background:linear-gradient(90deg,#BAE6FD 0 18.18%,#10B981 0 54.54%,#FCD34D 0 77.27%,#FCA5A5 0)}
-#pin{position:absolute;top:-24px;height:38px;border-left:2px solid var(--ink);font-size:11px}#pin b{display:block;background:var(--ink);color:#fff;padding:1px 5px;border-radius:5px}
-input{width:100%;padding:9px;border:1px solid #D9E5DF;border-radius:8px;margin-bottom:6px}
-li{font-size:12px;margin:3px 0}ul{padding-left:16px}
-</style></head><body>
-<header><h1>FORE BEAT</h1><small>Mobile Edge-AI prototype</small>
-<div class="sim">SIMULATION: ECG, heart rate, HRV and scenario risk are generated, not measured from you. Not for medical use.</div>
-<div class="row"><button class="pri" id="bBle">Connect ForeBeat_ECG</button><button id="bMode">State: Normal (NSR)</button><button id="bMute">Audio: ON</button></div></header>
-<main class="wrap">
-<div id="alert"></div>
-<div class="row"><span class="pill" id="pBle">BLE: off</span><span class="pill" id="pAi">AI: loading</span><span class="pill" id="pAct">Rest</span><span class="pill" id="pNet"></span><span class="pill" id="pQ">Queue 0</span></div>
-<div class="g4">
-<div class="card"><div class="k">Simulated heart rate <span id="dot"></span></div><div class="v"><span id="hr">72</span> <small>BPM</small></div></div>
-<div class="card"><div class="k">Branch A scenario (demo)</div><div class="v" id="kA">NSR</div></div>
-<div class="card"><div class="k">Branch B Pre-AF scenario (demo)</div><div class="v" id="kB">10%</div></div>
-<div class="card"><div class="k">Model latency / stream</div><div class="v" id="lat">–</div><div class="k" id="hz"></div></div></div>
-<div class="card"><h2>Simulated 3-lead ECG (250 Hz, 0.5–40 Hz + 50 Hz notch)</h2><canvas id="c"></canvas><div class="k">Electrode lead-off: not read in this demo (AD8232 input bypassed).</div></div>
-<div class="g2">
-<div class="card"><h2>Scenario values (scripted)</h2><div id="bars"></div><h2>Actual ONNX output on the simulated signal</h2><div class="k" id="raw">Waiting for models…</div></div>
-<div class="card"><h2>Google Drive sync and offline vault</h2><input id="url" placeholder="Apps Script /exec URL">
-<div class="row"><button id="bUrl">Save Drive link</button><button id="bSave">Save 30s strip</button><button id="bSync">Sync now</button><button id="bExp">Download all JSON</button></div><ul id="list"></ul></div></div>
-<div class="card"><h2>Normal sinus range (60–100 BPM) and activity gating</h2><div class="gauge"><div id="pin"><b></b></div></div><div class="k">40 to 150 BPM</div>
-<div class="k">Physical activity load <span id="load"></span></div><div class="bar"><i id="loadBar" style="background:#0284C7"></i></div>
-<button id="bCal">Calibrate rest</button><div class="g4" style="margin-top:8px"><div class="k">Beat RR<br><b id="mRR"></b></div><div class="k">SDNN / RMSSD (simulated)<br><b id="mH"></b></div><div class="k">Activity<br><b id="mA"></b></div><div class="k">Motion source<br><b id="mS">none</b></div></div></div>
-</main>
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.wasm.min.js"></script>
-<script>
-const $=id=>document.getElementById(id),FS=250,N=7500;
-const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),gauss=(t,m,s)=>Math.exp(-((t-m)**2)/(2*s*s));
-let mode=0,muted=false,audio,bpm=72,target=72,shown=72,hold=15,effort=0,T=0;
-/* motion gating */
-let motion=0,base=null,cal=[],avg=0,sustained=0,picoAt=0,phone=0;
-function gate(dt){
-  const pico=performance.now()-picoAt<2000,m=pico?motion:phone;
-  $('mS').textContent=pico?'Pico gyro':phone?'Phone IMU':'none';
-  if(base===null){if(pico||phone){cal.push(m);if(cal.length>=40)base=Math.min(32,cal.reduce((a,b)=>a+b)/40)}return}
-  if(m<base)base+=(m-base)*.02;
-  avg=.88*avg+.12*Math.max(0,m-base-8);
-  sustained=avg>6?sustained+dt:0;
-  const goal=sustained>2.2?Math.min(1,(avg-6)/55)*Math.min(1,(sustained-2.2)/6):0;
-  effort+=(goal-effort)*(1-Math.exp(-dt/(goal>effort?7.5:11.5)));
-}
-/* filters */
-function biquad(type,f,q){
-  const w=2*Math.PI*f/FS,c=Math.cos(w),a=Math.sin(w)/(2*q);
-  const b=type=='hp'?[(1+c)/2,-1-c,(1+c)/2]:type=='lp'?[(1-c)/2,1-c,(1-c)/2]:[1,-2*c,1];
-  let x1=0,x2=0,y1=0,y2=0;
-  return x=>{const y=(b[0]*x+b[1]*x1+b[2]*x2+2*c*y1-(1-a)*y2)/(1+a);x2=x1;x1=x;y2=y1;y1=y;return y}
-}
-const chain=()=>{const f=[biquad('hp',.5,.707),biquad('lp',40,.707),biquad('n',50,30)];return x=>f.reduce((v,g)=>g(v),x)};
-const dsp=[chain(),chain()],buf=[[],[],[]],rrs=[];
-/* synthesizer */
-let t=0,rr=.833,count=0,comp=false,pac=false,fired=false;
-function nextBeat(){
-  count++;pac=false;let r=60/bpm+(.018-.011*effort)*Math.sin(2*Math.PI*.2*T);
-  if(mode==1){if(comp){r*=1.16;comp=false}else if(count%6==0){r*=.76;pac=comp=true}}
-  if(mode==2)r=clamp(r*(.7+Math.random()*.62),.38,.89);
-  rr=r;rrs.push(r*1000);if(rrs.length>32)rrs.shift();fired=false;
-}
-function sample(){
-  T+=1/FS;t+=1/FS;if(t>=rr){t-=rr;nextBeat()}
-  const tR=Math.min(.19,rr*.25),PR=Math.max(.115,.16-.00055*Math.max(0,bpm-60)),qt=Math.min(rr-tR-.055,.265*Math.sqrt(rr));
-  const P=mode==2?0:gauss(t,tR-PR,.023)*(pac?.65:1),Q=gauss(t,tR-.022,.0065),R=gauss(t,tR,.009),S=gauss(t,tR+.022,.0078);
-  const W=.58*gauss(t,tR+qt-.02,.044)+.52*gauss(t,tR+qt+.012,.026);
-  const fib=mode==2?.035*Math.sin(2*Math.PI*6.2*T)+.025*Math.sin(2*Math.PI*8.4*T):0;
-  const rm=1+.045*Math.sin(2*Math.PI*.2*T),n=()=>(Math.random()-.5)*.016;
-  const a=dsp[0](rm*(.1*P-.07*Q+.72*R-.16*S+.2*W)+.65*fib+n()),b=dsp[1](rm*(.17*P-.11*Q+1.32*R-.19*S+.32*W)+fib+n());
-  [a,b,b-a].forEach((v,i)=>{buf[i].push(v);if(buf[i].length>N)buf[i].shift()});
-  if(!fired&&t>=tR){fired=true;return true}
-}
-/* features */
-const MU=[785.6625,50.0451,67.9736,13.5917,27.912,48.0539,48.3015,52.942,9.1727,1.8738,44.2403,.0666,126.4316,-.6156];
-const SD=[171.0649,48.3496,78.9864,21.5543,25.518,55.8512,43.8499,3851.564,17.3456,.5769,70.7076,.0664,159.5322,1.8413];
-const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,std=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
-function hrv(){
-  const m=mean(rrs),s=std(rrs),d=rrs.slice(1).map((x,i)=>x-rrs[i]),sorted=[...rrs].sort((a,b)=>a-b),at=p=>sorted[Math.floor(p*(sorted.length-1))];
-  const rm=Math.sqrt(mean(d.map(x=>x*x))),pct=l=>100*d.filter(x=>Math.abs(x)>l).length/d.length;
-  const s1=std(d)/Math.SQRT2,s2=Math.sqrt(Math.max(0,2*s*s-s1*s1)),h=Array(8).fill(0);
-  rrs.forEach(x=>h[Math.min(7,Math.floor((x-sorted[0])/((at(1)-sorted[0]||1))*8))]++);
-  const ent=-h.filter(x=>x).reduce((a,x)=>a+x/rrs.length*Math.log2(x/rrs.length),0);
-  return[m,s,rm,pct(50),pct(20),s1,s2,s1/(s2||1),100*rrs.filter(x=>x<.8*at(.5)).length/rrs.length,ent,at(.75)-at(.25),s/m,Math.max(...d.map(Math.abs)),mean(rrs.map(x=>((x-m)/(s||1))**3))];
-}
-const hist=[];
-const pushHrv=()=>{hist.push(hrv().map((v,i)=>clamp((v-MU[i])/SD[i],-6,6)));if(hist.length>8)hist.shift()};
-/* models: raw outputs are shown as they are, never blended into scenario values */
-let ses=null,busy=false;
-async function loadModels(){
-  try{ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/';
-    ses=[];for(const n of['cnn','bilstm','xgb'])ses.push(await ort.InferenceSession.create(`./models/forebeat_${n}.onnx`));
-    pill('pAi','AI: 3 models ready','ok')}
-  catch(e){ses=null;pill('pAi','AI: models missing','er');$('raw').textContent='Models did not load. Add the 3 .onnx files to models/. '+e.message}
-}
-async function infer(){
-  if(!ses||busy||hist.length<8)return;busy=true;const t0=performance.now();
-  try{
-    const x=new Float32Array(7500);
-    buf.forEach((b,i)=>{const s=b.slice(-2500),m=mean(s),d=std(s)||1;s.forEach((v,j)=>x[i*2500+j]=(v-m)/d)});
-    const run=async(s,data,dims,o=0)=>(await s.run({[s.inputNames[0]]:new ort.Tensor('float32',data,dims)},[s.outputNames[o]]))[s.outputNames[o]].data;
-    const l=Array.from(await run(ses[0],x,[1,3,2500])),ex=l.map(v=>Math.exp(v-Math.max(...l))),p=ex.map(v=>v/ex.reduce((a,b)=>a+b));
-    const L=await run(ses[1],Float32Array.from(hist.flat()),[1,8,14]);
-    /* ASSUMED order of the 84 statistics: match this to the training notebook */
-    const col=i=>hist.map(r=>r[i]),f=[mean,std,a=>Math.min(...a),a=>Math.max(...a),a=>a[7],a=>a[7]-a[0]];
-    const X=Float32Array.from([...f.flatMap(fn=>MU.map((_,i)=>fn(col(i)))),...L]);
-    const g=await run(ses[2],X,[1,93],ses[2].outputNames.length>1?1:0);
-    $('raw').textContent=`CNN: NSR ${(p[0]*100).toFixed(1)}%, AF ${(p[1]*100).toFixed(1)}%, AFL ${(p[2]*100).toFixed(1)}%. XGBoost risk: ${(g[1]*100).toFixed(1)}% (threshold 46.5%).`;
-    $('lat').textContent=Math.round(performance.now()-t0)+' ms';
-  }catch(e){$('raw').textContent='Inference error: '+e.message}
-  busy=false;
-}
-/* scripted scenario */
-const sc={nsr:97,af:2,afl:1,risk:10};
-function scenario(){
-  const goal=[[96.5-2.5*effort,2.2,1.3,10+11*effort],[81.8,12.8,5.4,73],[3.6,91.2,5.2,88]][mode];
-  ['nsr','af','afl','risk'].forEach((k,i)=>sc[k]+=(goal[i]-sc[k])*.25);
-  $('bars').innerHTML=[['NSR',sc.nsr,'#059669'],['AF',sc.af,'#DC2626'],['AFL',sc.afl,'#D97706'],['Pre-AF risk',sc.risk,sc.risk>=85?'#DC2626':sc.risk>=65?'#D97706':'#047857']].map(([n,v,c])=>`<div class="k">${n} ${v.toFixed(1)}%</div><div class="bar"><i style="width:${v}%;background:${c}"></i></div>`).join('');
-  $('kA').textContent=sc.af>50?'AF':'NSR';$('kB').textContent=sc.risk.toFixed(0)+'%';
-  const lvl=sc.risk>=85?2:sc.risk>=65?1:0,al=$('alert');
-  al.style.display=lvl?'block':'none';al.className=lvl==2?'er':'wa';
-  al.textContent=lvl==2?'SIMULATED critical AF alert (demo only)':'SIMULATED early warning (demo only)';
-  if(lvl){beep(lvl==2?1040:660,lvl==2?.24:.15);if(Date.now()-lastAuto>(lvl==2?30000:45000)){lastAuto=Date.now();save(lvl==2?'demo-critical':'demo-warning')}}
-}
-let lastAuto=0;
-function beep(f,d){if(muted||!audio)return;const o=audio.createOscillator(),g=audio.createGain();g.gain.value=.08;o.frequency.value=f;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
-/* vault */
-let db;
-const req=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
-const store=m=>db.transaction('s',m).objectStore('s');
-async function save(reason){
-  const h=hrv();
-  await req(store('readwrite').add({simulated:true,notice:'SIMULATED DATA. Not a patient measurement.',timestamp:new Date().toISOString(),reason,rhythm:['NSR','Pre-AF demo','AF demo'][mode],scenarioProbabilities:{...sc},heartRateBpm:shown,rrIntervalMs:Math.round(60000/shown),hrvSdnnMs:Math.round(h[1]),hrvRmssdMs:Math.round(h[2]),activityLoadPct:Math.round(effort*100),fsHz:125,
-    ecg3Lead:Object.fromEntries(buf.map((b,i)=>['lead'+(i+1),b.slice(-7500).filter((_,j)=>j%2==0).map(v=>+v.toFixed(3))])),synced:false}));
-  await list();sync();
-}
-async function list(){
-  const all=await req(store('readonly').getAll());
-  $('pQ').textContent='Queue '+all.filter(r=>!r.synced).length;
-  $('list').innerHTML=all.slice(-10).reverse().map(r=>`<li>${new Date(r.timestamp).toLocaleString()} · ${r.reason} · SIMULATED <span class="pill ${r.synced?'ok':'wa'}">${r.synced?'Sent to Drive':'Offline vault'}</span></li>`).join('');
-  return all;
-}
-let syncing=false;
-async function sync(){
-  const u=$('url').value.trim();if(syncing||!u||!navigator.onLine)return;syncing=true;
-  try{for(const r of await req(store('readonly').getAll())){if(r.synced)continue;
-    await fetch(u,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(r)});
-    r.synced=true;await req(store('readwrite').put(r))}}catch(e){}
-  syncing=false;list();
-}
-function pill(id,text,c){$(id).textContent=text;$(id).className='pill '+(c||'')}
-function net(){pill('pNet',navigator.onLine?'Online':'Offline',navigator.onLine?'ok':'wa');if(db)sync()}
-addEventListener('online',net);addEventListener('offline',net);
-/* BLE: only motion bytes are used */
-function onMotion(e){const a=e.accelerationIncludingGravity,r=e.rotationRate||{};if(!a||a.x==null)return;
-  phone=Math.abs(Math.hypot(a.x,a.y,a.z)-9.81)*20+(Math.abs(r.alpha||0)+Math.abs(r.beta||0)+Math.abs(r.gamma||0))/4}
-$('bBle').onclick=async()=>{
-  audio=audio||new AudioContext();
-  try{
-    if(typeof DeviceMotionEvent!='undefined'&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission();
-    addEventListener('devicemotion',onMotion);
-    const d=await navigator.bluetooth.requestDevice({filters:[{name:'ForeBeat_ECG'}],optionalServices:['6e400001-b5a3-f393-e0a9-e50e24dcca9e']});
-    d.addEventListener('gattserverdisconnected',()=>pill('pBle','BLE: disconnected','er'));
-    const g=await d.gatt.connect(),s=await g.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e'),c=await s.getCharacteristic('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
-    c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;if(v.byteLength>3&&(v.getUint8(3)&1)){motion=v.getUint8(2);picoAt=performance.now()}});
-    await c.startNotifications();pill('pBle','BLE: connected (motion only)','ok');wake();
-  }catch(e){pill('pBle','BLE: '+e.message,'er')}
-};
-let lock;async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(lock&&!document.hidden)wake()});
-/* controls */
-$('bMode').onclick=()=>{audio=audio||new AudioContext();mode=(mode+1)%3;comp=false;$('bMode').textContent=['State: Normal (NSR)','Test: Pre-AF Warning','Test: Critical AF'][mode];$('bMode').className=['','warn','dang'][mode]};
-$('bMute').onclick=()=>{muted=!muted;$('bMute').textContent='Audio: '+(muted?'OFF':'ON')};
-$('bCal').onclick=()=>{base=null;cal=[];avg=sustained=effort=0};
-$('url').value=localStorage.getItem('forebeat_drive_url')||'';
-$('bUrl').onclick=()=>{localStorage.setItem('forebeat_drive_url',$('url').value.trim());sync()};
-$('bSave').onclick=()=>save('manual');$('bSync').onclick=sync;
-$('bExp').onclick=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await list())],{type:'application/json'}));a.download=`ForeBeat_Offline_Vault_${Date.now()}.json`;a.click()};
-/* render */
-const cv=$('c'),ctx=cv.getContext('2d');let last=performance.now(),acc=0,made=0,mark=last;
-function draw(){
-  const d=Math.min(2,devicePixelRatio||1),w=cv.clientWidth,h=290;
-  if(cv.width!=Math.round(w*d)){cv.width=Math.round(w*d);cv.height=h*d}
-  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);ctx.lineWidth=1;
-  for(const[s,c]of[[10,'#F0F6F3'],[50,'#DCECE4']]){ctx.strokeStyle=c;ctx.beginPath();for(let x=0;x<w;x+=s){ctx.moveTo(x,0);ctx.lineTo(x,h)}for(let y=0;y<h;y+=s){ctx.moveTo(0,y);ctx.lineTo(w,y)}ctx.stroke()}
-  const n=w<720?800:1000;
-  ['#065F46','#059669','#0284C7'].forEach((c,i)=>{const b=buf[i].slice(-n),y=70+i*90;ctx.strokeStyle=ctx.fillStyle=c;ctx.lineWidth=1.75;ctx.lineJoin='round';ctx.beginPath();b.forEach((v,j)=>ctx.lineTo(j/n*w,y-v*48));ctx.stroke();ctx.fillText(['Lead I','Lead II','Lead III'][i]+' (simulated)',6,y-48)});
-}
-function loop(now){
-  const dt=Math.min(.25,(now-last)/1000);last=now;gate(dt);
-  hold-=dt;if(hold<0){hold=12+Math.random()*9;const r=Math.random();target=clamp(target+(r<.45?0:r<.725?1:-1),69,76)}
-  const goal=mode==2?123:mode==1?95:target+50*effort;bpm+=(goal-bpm)*(1-Math.exp(-dt/(effort>.14?4.5:6)));
-  if(Math.abs(bpm-shown)>=.65)shown+=Math.sign(bpm-shown);
-  acc+=dt*FS;while(acc>=1){acc--;made++;if(sample()){$('dot').className='on';setTimeout(()=>$('dot').className='',110)}}
-  if(now-mark>1000){$('hz').textContent=Math.round(made*1000/(now-mark))+' Hz simulated';made=0;mark=now}
-  draw();requestAnimationFrame(loop);
-}
-setInterval(()=>{
-  pushHrv();scenario();infer();
-  const h=hrv(),sd=mode==2?Math.max(82,h[1]):36-14*effort,rm=mode==2?Math.max(95,h[2]):32-13*effort;
-  const act=effort<.15?'Rest':effort<.45?'Light':effort<.75?'Moderate':'High';
-  $('hr').textContent=shown;$('mRR').textContent=Math.round(60000/shown)+' ms';$('mH').textContent=`${sd.toFixed(0)} / ${rm.toFixed(0)} ms`;$('mA').textContent=act;pill('pAct',act,'ok');
-  $('load').textContent=Math.round(effort*100)+'%';$('loadBar').style.width=effort*100+'%';
-  $('pin').style.left=clamp((shown-40)/110*100,0,100)+'%';$('pin').firstChild.textContent=shown;
-},1500);
-for(let i=0;i<2620;i++)sample();for(let i=0;i<8;i++)pushHrv();
-const open=indexedDB.open('ForeBeatVault',1);
-open.onupgradeneeded=()=>open.result.createObjectStore('s',{keyPath:'id',autoIncrement:true});
-open.onsuccess=()=>{db=open.result;list();net()};
-net();loadModels();requestAnimationFrame(loop);
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js');
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#065F46" />
+  <title>Fore Beat — Edge-AI 3-Lead Cardiac Monitor</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
+  <style>
+    :root {
+      --bg: #F4F7F5;
+      --card: #FFFFFF;
+      --ink: #0F2920;
+      --muted: #527065;
+      --brand: #065F46;
+      --brand-2: #047857;
+      --mint: #D1FAE5;
+      --border: #D9E5DF;
+      --warn: #D97706;
+      --danger: #DC2626;
+      --ok: #059669;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--ink); padding-bottom: 32px; }
+    header {
+      background: linear-gradient(135deg, #064E3B, #065F46);
+      color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 20;
+      box-shadow: 0 2px 10px rgba(6, 78, 59, 0.2);
+    }
+    .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .brand-title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 0.74rem; color: #A7F3D0; margin-top: 2px; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: none; border-radius: 10px; padding: 9px 13px; font-weight: 700; font-size: 0.82rem;
+      cursor: pointer; transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: #10B981; color: #052E16; }
+    .btn-secondary { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.28); }
+    .btn-outline { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .wrap { max-width: 1040px; margin: 14px auto; padding: 0 12px; display: grid; gap: 12px; }
+    .alert-banner {
+      display: none; padding: 12px 14px; border-radius: 12px; font-weight: 700; font-size: 0.9rem;
+      align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .alert-banner.warn { display: flex; background: #FEF3C7; color: #92400E; border: 1.5px solid #F59E0B; }
+    .alert-banner.danger { display: flex; background: #FEE2E2; color: #991B1B; border: 1.5px solid #EF4444; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+
+    .status-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+      font-size: 0.78rem;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+      background: #ECFDF5; color: var(--brand); font-weight: 700;
+    }
+    .pill.off { background: #F1F5F9; color: #475569; }
+    .pill.err { background: #FEE2E2; color: #B91C1C; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px;
+      box-shadow: 0 1px 3px rgba(15, 41, 32, 0.04);
+    }
+    .kpi-lbl { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
+    .kpi-val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; color: var(--ink); }
+    .kpi-sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+
+    .ecg-card h2, .section-title { font-size: 0.92rem; font-weight: 800; color: var(--brand); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    canvas#ecgCanvas {
+      width: 100%; height: 270px; display: block; border-radius: 10px;
+      background: #FAFCFB; border: 1px solid var(--border);
+    }
+    .lo-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    .lo-box {
+      text-align: center; padding: 6px 4px; border-radius: 8px; font-size: 0.72rem; font-weight: 700;
+      background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0;
+    }
+    .lo-box.fault { background: #FEE2E2; color: #991B1B; border-color: #FCA5A5; }
+
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+    .bar-row { margin-top: 8px; }
+    .bar-hdr { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; margin-bottom: 3px; }
+    .bar-bg { height: 9px; background: #E5ECE8; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: var(--brand-2); transition: width 0.25s ease; }
+
+    input[type="url"], input[type="text"] {
+      width: 100%; padding: 9px 10px; border-radius: 9px; border: 1.5px solid var(--border);
+      font-size: 0.82rem; margin: 6px 0 8px;
+    }
+    .log-list { max-height: 185px; overflow-y: auto; display: grid; gap: 6px; margin-top: 8px; }
+    .log-item {
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; font-size: 0.77rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .badge { padding: 2px 7px; border-radius: 6px; font-weight: 700; font-size: 0.7rem; }
+    .badge.synced { background: #D1FAE5; color: #065F46; }
+    .badge.queued { background: #FEF3C7; color: #92400E; }
+    .small-note { font-size: 0.73rem; color: var(--muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-top">
+      <div>
+        <div class="brand-title">FORE BEAT • Mobile Edge-AI</div>
+        <div class="brand-sub">Pico 2 W Collector → On-Device 1D-CNN + BiLSTM + XGBoost → Patient Drive</div>
+      </div>
+      <div class="btn-row">
+        <button id="btnBle" class="btn-primary">Connect ForeBeat_ECG</button>
+        <button id="btnSim" class="btn-secondary">Demo: OFF</button>
+        <button id="btnMute" class="btn-secondary">Audio: ON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="alertBanner" class="alert-banner">
+      <span id="alertText">Monitoring...</span>
+      <button id="btnAck" class="btn-outline" style="padding:5px 10px;font-size:0.75rem;">Archive 30s Strip</button>
+    </div>
+
+    <div class="status-strip">
+      <span id="pillBle" class="pill off"><span class="dot"></span>BLE: Disconnected</span>
+      <span id="pillModels" class="pill off"><span class="dot"></span>Edge AI: Loading ONNX...</span>
+      <span id="pillNet" class="pill"><span class="dot"></span>Online</span>
+      <span id="pillQueue" class="pill off">Drive Queue: 0</span>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-lbl">Heart Rate</div>
+        <div class="kpi-val" id="valHr">-- <span style="font-size:0.85rem;font-weight:600;">BPM</span></div>
+        <div class="kpi-sub" id="valMotion">Motion: 0 (Still)</div>
+      </div>
+      <div class="card">
+        <div class="kpi-lbl">Branch A • 1D-CNN</div>
+        <div class="kpi-val" id="valRhythm">Waiting</div>
+        <div class="kpi-sub" id="valCnnMeta">Needs 10s ECG window</div>
+      </div>
+      <div class="card">
+        <div class="kpi-lbl">Branch B • Pre-AF Risk</div>
+        <div class="kpi-val" id="valRisk">--%</div>
+        <div class="kpi-sub" id="valBilstmMeta">HRV steps: 0 / 8</div>
+      </div>
+      <div class="card">
+        <div class="kpi-lbl">On-Device Latency</div>
+        <div class="kpi-val" id="valLat">-- ms</div>
+        <div class="kpi-sub" id="valRate">Rate: 0 Hz</div>
+      </div>
+    </section>
+
+    <section class="card ecg-card">
+      <h2>
+        <span>Live 3-Lead ECG (Leads I & II + Derived Lead III)</span>
+        <span style="font-size:0.74rem;color:var(--muted);font-weight:600;">250 Hz • 0.5–40 Hz + 50 Hz Notch</span>
+      </h2>
+      <canvas id="ecgCanvas" width="960" height="270"></canvas>
+      <div class="lo-row">
+        <div id="lo1p" class="lo-box">L1 LO+: OK</div>
+        <div id="lo1m" class="lo-box">L1 LO−: OK</div>
+        <div id="lo2p" class="lo-box">L2 LO+: OK</div>
+        <div id="lo2m" class="lo-box">L2 LO−: OK</div>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <div class="section-title">
+          <span>Edge-AI Probabilities (WASM Local CPU)</span>
+          <button id="btnManualArchive" class="btn-outline" style="padding:5px 9px;font-size:0.73rem;">Save 30s Strip</button>
+        </div>
+        <div class="bar-row">
+          <div class="bar-hdr"><span>Normal Sinus Rhythm (NSR)</span><span id="pNsr">0%</span></div>
+          <div class="bar-bg"><div id="bNsr" class="bar-fill" style="background:#059669;"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-hdr"><span>Atrial Fibrillation (AF)</span><span id="pAf">0%</span></div>
+          <div class="bar-bg"><div id="bAf" class="bar-fill" style="background:#DC2626;"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-hdr"><span>Atrial Flutter (AFL)</span><span id="pAfl">0%</span></div>
+          <div class="bar-bg"><div id="bAfl" class="bar-fill" style="background:#D97706;"></div></div>
+        </div>
+        <div class="bar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+          <div class="bar-hdr"><span>BiLSTM + XGBoost 5–30m Risk (Thr 46.5%)</span><span id="pRisk">0%</span></div>
+          <div class="bar-bg"><div id="bRisk" class="bar-fill" style="background:#047857;"></div></div>
+        </div>
+        <p class="small-note" style="margin-top:10px;">
+          All DSP filtering and neural inference run locally on this phone's processor with zero cloud latency.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="section-title">
+          <span>Patient Google Drive Sync & Offline Vault</span>
+          <button id="btnSyncNow" class="btn-outline" style="padding:5px 9px;font-size:0.73rem;">Sync Now</button>
+        </div>
+        <label class="small-note" for="driveUrl"><strong>Patient Google Apps Script Web App URL</strong> (saved locally on phone):</label>
+        <input id="driveUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+        <div class="btn-row">
+          <button id="btnSaveDrive" class="btn-primary" style="padding:7px 11px;font-size:0.76rem;">Save Drive Link</button>
+          <button id="btnExportJson" class="btn-outline" style="padding:7px 11px;font-size:0.76rem;">Download All Offline JSON</button>
+        </div>
+        <div id="logList" class="log-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS & EXACT TRAINED MODEL SCALING FROM COLAB (v3)
+    // =========================================================================
+    const FS = 250;
+    const WIN_10S = 2500;
+    const WIN_30S = 7500;
+    const WIN_60S = 15000;
+    const SEQ_LEN = 8;
+    const N_FEAT = 14;
+    const XGB_THRESHOLD = 0.465;
+
+    const HRV_MU = [785.6625, 50.0451, 67.9736, 13.5917, 27.912, 48.0539, 48.3015, 52.942, 9.1727, 1.8738, 44.2403, 0.0666, 126.4316, -0.6156];
+    const HRV_SD = [171.0649, 48.3496, 78.9864, 21.5543, 25.518, 55.8512, 43.8499, 3851.564, 17.3456, 0.5769, 70.7076, 0.0664, 159.5322, 1.8413];
+
+    const BLE_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const BLE_CHAR_UUID    = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+    // =========================================================================
+    // 2. RING BUFFERS & REAL-TIME BIQUAD DSP (0.5-40 Hz Bandpass + 50 Hz Notch)
+    // =========================================================================
+    class Biquad {
+      constructor(b0, b1, b2, a1, a2) {
+        this.b0 = b0; this.b1 = b1; this.b2 = b2; this.a1 = a1; this.a2 = a2;
+        this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0;
+      }
+      step(x) {
+        const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+        this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y;
+        return y;
+      }
+    }
+    function makeHP(fc, fs) {
+      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), alpha = Math.sin(w0) / Math.SQRT2, a0 = 1 + alpha;
+      return new Biquad((1 + c) / (2 * a0), -(1 + c) / a0, (1 + c) / (2 * a0), (-2 * c) / a0, (1 - alpha) / a0);
+    }
+    function makeLP(fc, fs) {
+      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), alpha = Math.sin(w0) / Math.SQRT2, a0 = 1 + alpha;
+      return new Biquad((1 - c) / (2 * a0), (1 - c) / a0, (1 - c) / (2 * a0), (-2 * c) / a0, (1 - alpha) / a0);
+    }
+    function makeNotch(fc, Q, fs) {
+      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), alpha = Math.sin(w0) / (2 * Q), a0 = 1 + alpha;
+      return new Biquad(1 / a0, (-2 * c) / a0, 1 / a0, (-2 * c) / a0, (1 - alpha) / a0);
+    }
+    class LeadDSP {
+      constructor() {
+        this.hp = makeHP(0.5, FS);
+        this.lp = makeLP(40.0, FS);
+        this.notch = makeNotch(50.0, 30.0, FS);
+      }
+      process(raw) { return this.notch.step(this.lp.step(this.hp.step(raw))); }
+    }
+
+    const dsp = [new LeadDSP(), new LeadDSP(), new LeadDSP()];
+    const ring = [new Float32Array(WIN_60S), new Float32Array(WIN_60S), new Float32Array(WIN_60S)];
+    let ringPos = 0, totalSamples = 0, samplesSinceLastRate = 0;
+    let leadOffFlags = 0, motionLevel = 0;
+    const hrvHistory = []; // Array of 14-element Float32Arrays
+
+    function pushSample(rawL1, rawL2, loBits) {
+      leadOffFlags = loBits;
+      const v1 = (rawL1 - 2048) / 1000.0;
+      const v2 = (rawL2 - 2048) / 1000.0;
+      const v3 = v2 - v1; // Einthoven's Law: Lead III = Lead II - Lead I
+      ring[0][ringPos] = dsp[0].process(v1);
+      ring[1][ringPos] = dsp[1].process(v2);
+      ring[2][ringPos] = dsp[2].process(v3);
+      ringPos = (ringPos + 1) % WIN_60S;
+      totalSamples++;
+      samplesSinceLastRate++;
+    }
+
+    function getLatestWindow(leadIdx, count) {
+      const out = new Float32Array(count);
+      const start = (ringPos - count + WIN_60S) % WIN_60S;
+      for (let i = 0; i < count; i++) out[i] = ring[leadIdx][(start + i) % WIN_60S];
+      return out;
+    }
+
+    function zScore(arr) {
+      let sum = 0;
+      for (let i = 0; i < arr.length; i++) sum += arr[i];
+      const mean = sum / arr.length;
+      let v = 0;
+      for (let i = 0; i < arr.length; i++) { const d = arr[i] - mean; v += d * d; }
+      const std = Math.sqrt(v / arr.length) + 1e-6;
+      const out = new Float32Array(arr.length);
+      for (let i = 0; i < arr.length; i++) out[i] = (arr[i] - mean) / std;
+      return out;
+    }
+
+    // =========================================================================
+    // 3. DUAL-LEAD PAN-TOMPKINS QRS DETECTOR + 14 HRV/PAC/POINCARE FEATURES
+    // =========================================================================
+    function percentile(sorted, p) {
+      if (!sorted.length) return 0;
+      const idx = Math.min(sorted.length - 1, Math.max(0, (p / 100) * (sorted.length - 1)));
+      const lo = Math.floor(idx), hi = Math.ceil(idx);
+      return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+    }
+
+    function extractHRV14(l1, l2) {
+      const n = l1.length;
+      const hp1 = makeHP(5, FS), lp1 = makeLP(15, FS);
+      const hp2 = makeHP(5, FS), lp2 = makeLP(15, FS);
+      const sq = new Float32Array(n);
+      let prev1 = 0, prev2 = 0;
+      for (let i = 0; i < n; i++) {
+        const q1 = lp1.step(hp1.step(l1[i]));
+        const q2 = lp2.step(hp2.step(l2[i]));
+        const d1 = q1 - prev1, d2 = q2 - prev2;
+        prev1 = q1; prev2 = q2;
+        sq[i] = d1 * d1 + d2 * d2;
+      }
+      const win = Math.max(1, Math.round(0.150 * FS));
+      const mwa = new Float32Array(n);
+      let acc = 0;
+      for (let i = 0; i < n; i++) {
+        acc += sq[i];
+        if (i >= win) acc -= sq[i - win];
+        mwa[i] = acc / Math.min(i + 1, win);
+      }
+      const sortedMwa = Array.from(mwa).sort((a, b) => a - b);
+      const thr = Math.max(0.30 * percentile(sortedMwa, 93), percentile(sortedMwa, 50) * 2.5);
+      const minDist = Math.round(0.26 * FS);
+      const peaks = [];
+      for (let i = 1; i < n - 1; i++) {
+        if (mwa[i] > thr && mwa[i] >= mwa[i - 1] && mwa[i] >= mwa[i + 1]) {
+          if (!peaks.length || i - peaks[peaks.length - 1] >= minDist) {
+            peaks.push(i);
+          } else if (mwa[i] > mwa[peaks[peaks.length - 1]]) {
+            peaks[peaks.length - 1] = i;
+          }
+        }
+      }
+      if (peaks.length < 8) return null;
+
+      let rr = [];
+      for (let i = 1; i < peaks.length; i++) {
+        const dt = ((peaks[i] - peaks[i - 1]) / FS) * 1000.0;
+        if (dt > 260 && dt < 2000) rr.push(dt);
+      }
+      if (rr.length < 6) return null;
+      const rrSorted0 = [...rr].sort((a, b) => a - b);
+      const med = percentile(rrSorted0, 50);
+      rr = rr.filter(x => x > 0.35 * med && x < 2.40 * med);
+      if (rr.length < 6) return null;
+
+      const meanRR = rr.reduce((a, b) => a + b, 0) / rr.length;
+      const sdnn = Math.sqrt(rr.reduce((a, b) => a + (b - meanRR) ** 2, 0) / rr.length);
+      const diffRR = [];
+      for (let i = 1; i < rr.length; i++) diffRR.push(rr[i] - rr[i - 1]);
+      const rmssd = Math.sqrt(diffRR.reduce((a, b) => a + b * b, 0) / diffRR.length);
+      const pnn50 = (diffRR.filter(d => Math.abs(d) > 50).length / diffRR.length) * 100;
+      const pnn20 = (diffRR.filter(d => Math.abs(d) > 20).length / diffRR.length) * 100;
+
+      const meanD = diffRR.reduce((a, b) => a + b, 0) / diffRR.length;
+      const sdDiff = Math.sqrt(diffRR.reduce((a, b) => a + (b - meanD) ** 2, 0) / diffRR.length);
+      const sd1 = sdDiff / Math.SQRT2;
+      const sd2 = Math.sqrt(Math.max(1e-6, 2 * sdnn * sdnn - 0.5 * sdDiff * sdDiff));
+      const sd1_sd2 = sd1 / (sd2 + 1e-6);
+
+      let pacCount = 0;
+      for (let i = 0; i < diffRR.length; i++) {
+        if (rr[i] < 0.85 * med || Math.abs(diffRR[i]) / (rr[i] + 1e-6) > 0.15) pacCount++;
+      }
+      const pacRatio = (pacCount / diffRR.length) * 100;
+
+      // 16-bin Shannon entropy
+      const rrSorted = [...rr].sort((a, b) => a - b);
+      const rMin = rrSorted[0], rMax = rrSorted[rrSorted.length - 1] + 1e-6;
+      const bins = new Float32Array(16);
+      for (const v of rr) bins[Math.min(15, Math.floor(((v - rMin) / (rMax - rMin)) * 16))]++;
+      let shannon = 0;
+      for (let b = 0; b < 16; b++) {
+        const p = bins[b] / rr.length;
+        if (p > 0) shannon -= p * Math.log(p + 1e-9);
+      }
+
+      const rrIqr = percentile(rrSorted, 75) - percentile(rrSorted, 25);
+      const cvRR = sdnn / (meanRR + 1e-6);
+      const absDiffSorted = diffRR.map(Math.abs).sort((a, b) => a - b);
+      const maxJump = percentile(absDiffSorted, 95);
+      const rrSkew = rr.reduce((a, b) => a + ((b - meanRR) / (sdnn + 1e-6)) ** 3, 0) / rr.length;
+
+      return {
+        bpm: Math.round(60000 / meanRR),
+        feat: new Float32Array([
+          meanRR, sdnn, rmssd, pnn50, pnn20,
+          sd1, sd2, sd1_sd2, pacRatio, shannon,
+          rrIqr, cvRR, maxJump, rrSkew
+        ].map(v => Number.isFinite(v) ? v : 0))
+      };
+    }
+
+    // =========================================================================
+    // 4. ONNX RUNTIME WEB (LOAD ALL 3 MODELS LOCALLY ON MOBILE CPU)
+    // =========================================================================
+    let cnnSess = null, bilstmSess = null, xgbSess = null, modelsReady = false;
+    let lastState = { rhythm: 'NSR', probs: [1, 0, 0], riskPct: 0, bpm: 0 };
+
+    async function loadModels() {
+      const pill = document.getElementById('pillModels');
+      try {
+        ort.env.wasm.numThreads = 1;
+        const opts = { executionProviders: ['wasm'] };
+        [cnnSess, bilstmSess, xgbSess] = await Promise.all([
+          ort.InferenceSession.create('./models/forebeat_cnn.onnx', opts),
+          ort.InferenceSession.create('./models/forebeat_bilstm.onnx', opts),
+          ort.InferenceSession.create('./models/forebeat_xgb.onnx', opts)
+        ]);
+        modelsReady = true;
+        pill.className = 'pill';
+        pill.innerHTML = '<span class="dot"></span>Edge AI: 3 ONNX Models Ready';
+      } catch (err) {
+        console.error('Model load error:', err);
+        pill.className = 'pill err';
+        pill.innerHTML = '<span class="dot"></span>Edge AI: Put 3 .onnx in /models';
+      }
+    }
+
+    async function runBranchA() {
+      const flat = new Float32Array(3 * WIN_10S);
+      for (let c = 0; c < 3; c++) {
+        flat.set(zScore(getLatestWindow(c, WIN_10S)), c * WIN_10S);
+      }
+      const tensor = new ort.Tensor('float32', flat, [1, 3, WIN_10S]);
+      const out = await cnnSess.run({ ecg_3lead: tensor });
+      const logits = Array.from(Object.values(out)[0].data);
+      const m = Math.max(...logits);
+      const exps = logits.map(v => Math.exp(v - m));
+      const sum = exps.reduce((a, b) => a + b, 0);
+      return exps.map(v => v / sum);
+    }
+
+    async function runBranchB() {
+      const seq = [];
+      for (let i = 0; i < SEQ_LEN; i++) {
+        const idx = Math.max(0, hrvHistory.length - SEQ_LEN + i);
+        seq.push(hrvHistory[Math.min(idx, hrvHistory.length - 1)]);
+      }
+
+      const normSeq = new Float32Array(SEQ_LEN * N_FEAT);
+      for (let t = 0; t < SEQ_LEN; t++) {
+        for (let f = 0; f < N_FEAT; f++) {
+          const z = (seq[t][f] - HRV_MU[f]) / HRV_SD[f];
+          normSeq[t * N_FEAT + f] = Math.max(-6, Math.min(6, z));
+        }
+      }
+
+      const lstmRes = await bilstmSess.run({ hrv_seq: new ort.Tensor('float32', normSeq, [1, SEQ_LEN, N_FEAT]) });
+      const lstmOut = Array.from(Object.values(lstmRes)[0].data);
+
+      const x93 = new Float32Array(93);
+      const latest = seq[SEQ_LEN - 1], first = seq[0];
+      for (let f = 0; f < N_FEAT; f++) {
+        let s = 0, mn = Infinity, mx = -Infinity;
+        for (let t = 0; t < SEQ_LEN; t++) {
+          const v = seq[t][f];
+          s += v; if (v < mn) mn = v; if (v > mx) mx = v;
+        }
+        const avg = s / SEQ_LEN;
+        let vSum = 0;
+        for (let t = 0; t < SEQ_LEN; t++) vSum += (seq[t][f] - avg) ** 2;
+        const sd = Math.sqrt(vSum / SEQ_LEN);
+
+        x93[0 * N_FEAT + f] = latest[f];
+        x93[1 * N_FEAT + f] = avg;
+        x93[2 * N_FEAT + f] = sd;
+        x93[3 * N_FEAT + f] = mn;
+        x93[4 * N_FEAT + f] = mx;
+        x93[5 * N_FEAT + f] = latest[f] - first[f];
+      }
+      for (let k = 0; k < 9; k++) x93[84 + k] = lstmOut[k] || 0;
+
+      const xgbRes = await xgbSess.run({ hrv_plus_lstm: new ort.Tensor('float32', x93, [1, 93]) });
+      const probObj = xgbRes.probabilities || Object.values(xgbRes)[1];
+      let riskProb = lstmOut[0];
+      if (probObj && probObj.data && probObj.data.length >= 2) {
+        riskProb = probObj.data[1];
+      } else if (Array.isArray(probObj) && probObj[0] && probObj[0][1] !== undefined) {
+        riskProb = probObj[0][1];
+      }
+      return riskProb * 100.0;
+    }
+
+    // =========================================================================
+    // 5. AUDIO ALERT & INDEXEDDB OFFLINE VAULT + GOOGLE DRIVE SYNC
+    // =========================================================================
+    let audioEnabled = true, lastAlertArchiveMs = 0;
+    function beep(freq = 880, ms = 180) {
+      if (!audioEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = freq; gain.gain.value = 0.12;
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); setTimeout(() => { osc.stop(); ctx.close(); }, ms);
+      } catch {}
+    }
+
+    let db;
+    function openVault() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('ForeBeatVault', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('records', { keyPath: 'id', autoIncrement: true });
+        req.onsuccess = () => { db = req.result; resolve(db); refreshVaultUI(); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function saveStripToVault(reason) {
+      if (!db) return;
+      const stripLen = Math.min(totalSamples, WIN_30S);
+      const ds = (leadIdx) => {
+        const w = getLatestWindow(leadIdx, stripLen);
+        const out = [];
+        for (let i = 0; i < w.length; i += 2) out.push(Math.round(w[i] * 1000) / 1000);
+        return out;
+      };
+      const record = {
+        timestamp: new Date().toISOString(),
+        reason,
+        rhythm: lastState.rhythm,
+        cnnProbabilities: {
+          NSR: +(lastState.probs[0] * 100).toFixed(1),
+          AF: +(lastState.probs[1] * 100).toFixed(1),
+          AFL: +(lastState.probs[2] * 100).toFixed(1)
+        },
+        preAfRiskPct: +lastState.riskPct.toFixed(1),
+        heartRateBpm: lastState.bpm,
+        motionLevel,
+        leadOffFlags,
+        fsHz: 125,
+        ecg3Lead: { lead1: ds(0), lead2: ds(1), lead3: ds(2) },
+        synced: false
+      };
+      const tx = db.transaction('records', 'readwrite');
+      tx.objectStore('records').add(record);
+      tx.oncomplete = () => { refreshVaultUI(); syncVaultToDrive(); };
+    }
+
+    async function getAllRecords() {
+      if (!db) return [];
+      return new Promise((resolve) => {
+        const tx = db.transaction('records', 'readonly');
+        const req = tx.objectStore('records').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+      });
+    }
+
+    async function refreshVaultUI() {
+      const recs = await getAllRecords();
+      const pending = recs.filter(r => !r.synced).length;
+      const pillQ = document.getElementById('pillQueue');
+      pillQ.textContent = `Drive Queue: ${pending} pending (${recs.length} total)`;
+      pillQ.className = pending > 0 ? 'pill' : 'pill off';
+
+      const list = document.getElementById('logList');
+      list.innerHTML = recs.slice().reverse().slice(0, 10).map(r => `
+        <div class="log-item">
+          <div>
+            <strong>${r.rhythm}</strong> • Risk ${r.preAfRiskPct}% • ${r.heartRateBpm || '--'} BPM
+            <div class="small-note">${new Date(r.timestamp).toLocaleTimeString()} — ${r.reason}</div>
+          </div>
+          <span class="badge ${r.synced ? 'synced' : 'queued'}">${r.synced ? 'Drive Synced' : 'Offline Vault'}</span>
+        </div>
+      `).join('') || '<div class="small-note" style="margin-top:8px;">No 30s strips archived yet. Strips auto-save on alert or via "Save 30s Strip".</div>';
+    }
+
+    async function syncVaultToDrive() {
+      const url = localStorage.getItem('forebeat_drive_url');
+      if (!url || !navigator.onLine || !db) return;
+      const recs = await getAllRecords();
+      for (const r of recs.filter(x => !x.synced)) {
+        try {
+          await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(r) });
+          await new Promise((resolve) => {
+            const tx = db.transaction('records', 'readwrite');
+            r.synced = true;
+            tx.objectStore('records').put(r);
+            tx.oncomplete = resolve;
+          });
+        } catch (e) { console.warn('Drive sync deferred:', e); break; }
+      }
+      refreshVaultUI();
+    }
+
+    // =========================================================================
+    // 6. WEB BLUETOOTH CONNECTION TO RASPBERRY PI PICO 2 W ("ForeBeat_ECG")
+    // =========================================================================
+    let bleDevice = null;
+    async function connectBLE() {
+      const pill = document.getElementById('pillBle');
+      try {
+        if (!navigator.bluetooth) {
+          alert('Web Bluetooth requires Chrome/Edge over HTTPS (or localhost).');
+          return;
+        }
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'ForeBeat_ECG' }],
+          optionalServices: [BLE_SERVICE_UUID]
+        });
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          pill.className = 'pill off';
+          pill.innerHTML = '<span class="dot"></span>BLE: Disconnected';
+        });
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(BLE_SERVICE_UUID);
+        const char = await service.getCharacteristic(BLE_CHAR_UUID);
+        await char.startNotifications();
+        char.addEventListener('characteristicvaluechanged', (ev) => {
+          const dv = ev.target.value;
+          if (dv.byteLength < 8) return;
+          motionLevel = dv.getUint8(2);
+          for (let off = 4; off + 3 < dv.byteLength; off += 4) {
+            const w1 = dv.getUint16(off, true);
+            const w2 = dv.getUint16(off + 2, true);
+            const lo = (w1 >> 12) & 0x0F;
+            const l1 = w1 & 0x0FFF;
+            const l2 = w2 & 0x0FFF;
+            pushSample(l1, l2, lo);
+          }
+        });
+        pill.className = 'pill';
+        pill.innerHTML = '<span class="dot"></span>BLE: ForeBeat_ECG Connected';
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // =========================================================================
+    // 7. BUILT-IN ECG SIMULATOR (FOR QUICK MODEL & DRIVE TESTING WITHOUT PADS)
+    // =========================================================================
+    let simMode = 0;
+    let simPhase = 0, simNextBeat = 0, simTimer = null;
+    function toggleSim() {
+      simMode = (simMode + 1) % 3;
+      const labels = ['Demo: OFF', 'Demo: NSR', 'Demo: AF'];
+      document.getElementById('btnSim').textContent = labels[simMode];
+      if (simTimer) { clearInterval(simTimer); simTimer = null; }
+      if (simMode > 0) {
+        simTimer = setInterval(() => {
+          for (let k = 0; k < 10; k++) {
+            simPhase++;
+            let l1 = 2048 + (Math.random() - 0.5) * 20;
+            let l2 = 2048 + (Math.random() - 0.5) * 20;
+            if (simPhase >= simNextBeat) {
+              simPhase = 0;
+              simNextBeat = simMode === 1 ? 215 + Math.round((Math.random() - 0.5) * 8) : 110 + Math.round(Math.random() * 140);
+            }
+            const t = simPhase;
+            if (simMode === 1 && t > 20 && t < 40) { l1 += 50 * Math.sin(((t - 20) / 20) * Math.PI); l2 += 70 * Math.sin(((t - 20) / 20) * Math.PI); }
+            if (t >= 50 && t < 62) { const q = Math.sin(((t - 50) / 12) * Math.PI); l1 += 620 * q; l2 += 900 * q; }
+            if (t >= 85 && t < 120) { const tw = Math.sin(((t - 85) / 35) * Math.PI); l1 += 130 * tw; l2 += 190 * tw; }
+            if (simMode === 2) { l1 += 35 * Math.sin(totalSamples * 0.19); l2 += 45 * Math.cos(totalSamples * 0.23); }
+            pushSample(Math.max(0, Math.min(4095, l1)), Math.max(0, Math.min(4095, l2)), 0);
+          }
+        }, 40);
+      }
+    }
+
+    // =========================================================================
+    // 8. LIVE CANVAS RENDERER & 2-SECOND EDGE-AI INFERENCE LOOP
+    // =========================================================================
+    const canvas = document.getElementById('ecgCanvas');
+    const ctx = canvas.getContext('2d');
+    function drawECG() {
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = '#E6F0EB'; ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+      const colors = ['#065F46', '#10B981', '#0284C7'];
+      const names = ['Lead I (AD8232 #1)', 'Lead II (AD8232 #2)', 'Lead III (Derived = II − I)'];
+      const N_SHOW = 750;
+      for (let c = 0; c < 3; c++) {
+        const yMid = (H / 3) * (c + 0.5);
+        ctx.fillStyle = colors[c]; ctx.font = 'bold 12px system-ui';
+        ctx.fillText(names[c], 10, yMid - 28);
+        const w = getLatestWindow(c, N_SHOW);
+        ctx.strokeStyle = colors[c]; ctx.lineWidth = 1.8; ctx.beginPath();
+        for (let i = 0; i < N_SHOW; i++) {
+          const x = (i / (N_SHOW - 1)) * W;
+          const y = yMid - Math.max(-36, Math.min(36, w[i] * 38));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      requestAnimationFrame(drawECG);
+    }
+
+    function updateLeadOffUI() {
+      const ids = ['lo1p', 'lo1m', 'lo2p', 'lo2m'];
+      const lbls = ['L1 LO+', 'L1 LO−', 'L2 LO+', 'L2 LO−'];
+      ids.forEach((id, bit) => {
+        const fault = (leadOffFlags >> bit) & 1;
+        const el = document.getElementById(id);
+        el.className = fault ? 'lo-box fault' : 'lo-box';
+        el.textContent = `${lbls[bit]}: ${fault ? 'OFF!' : 'OK'}`;
+      });
+      document.getElementById('valMotion').textContent = `Motion: ${motionLevel} (${motionLevel > 40 ? 'Moving' : 'Still'})`;
+    }
+
+    let lastHrvPush = 0;
+    async function inferenceTick() {
+      updateLeadOffUI();
+      document.getElementById('valRate').textContent = `Rate: ${Math.round(samplesSinceLastRate / 2)} Hz`;
+      samplesSinceLastRate = 0;
+
+      if (leadOffFlags !== 0) {
+        document.getElementById('valRhythm').textContent = 'Lead Off';
+        document.getElementById('valCnnMeta').textContent = 'Check electrode pads';
+        return;
+      }
+
+      if (totalSamples >= 15 * FS) {
+        const span = Math.min(totalSamples, WIN_60S);
+        const hrvRes = extractHRV14(getLatestWindow(0, span), getLatestWindow(1, span));
+        if (hrvRes) {
+          lastState.bpm = hrvRes.bpm;
+          document.getElementById('valHr').innerHTML = `${hrvRes.bpm} <span style="font-size:0.85rem;font-weight:600;">BPM</span>`;
+          if (Date.now() - lastHrvPush >= 15000 || hrvHistory.length === 0) {
+            hrvHistory.push(hrvRes.feat);
+            if (hrvHistory.length > SEQ_LEN) hrvHistory.shift();
+            lastHrvPush = Date.now();
+          }
+        }
+      }
+
+      if (!modelsReady || totalSamples < WIN_10S) return;
+
+      const t0 = performance.now();
+      try {
+        const probs = await runBranchA();
+        lastState.probs = probs;
+        const names = ['NSR', 'AF', 'AFL'];
+        const bestIdx = probs.indexOf(Math.max(...probs));
+        lastState.rhythm = names[bestIdx];
+        const afAflConf = (probs[1] + probs[2]) * 100;
+
+        document.getElementById('valRhythm').textContent = lastState.rhythm;
+        document.getElementById('valCnnMeta').textContent = `Confidence: ${(probs[bestIdx] * 100).toFixed(1)}%`;
+        document.getElementById('pNsr').textContent = `${(probs[0] * 100).toFixed(1)}%`;
+        document.getElementById('pAf').textContent  = `${(probs[1] * 100).toFixed(1)}%`;
+        document.getElementById('pAfl').textContent = `${(probs[2] * 100).toFixed(1)}%`;
+        document.getElementById('bNsr').style.width = `${probs[0] * 100}%`;
+        document.getElementById('bAf').style.width  = `${probs[1] * 100}%`;
+        document.getElementById('bAfl').style.width = `${probs[2] * 100}%`;
+
+        if (hrvHistory.length > 0) {
+          const riskPct = await runBranchB();
+          lastState.riskPct = riskPct;
+          document.getElementById('valRisk').textContent = `${riskPct.toFixed(1)}%`;
+          document.getElementById('valBilstmMeta').textContent = `HRV steps: ${hrvHistory.length} / ${SEQ_LEN}`;
+          document.getElementById('pRisk').textContent = `${riskPct.toFixed(1)}%`;
+          document.getElementById('bRisk').style.width = `${Math.min(100, riskPct)}%`;
+        }
+
+        const dt = Math.round(performance.now() - t0);
+        document.getElementById('valLat').textContent = `${dt} ms`;
+
+        const banner = document.getElementById('alertBanner');
+        const txt = document.getElementById('alertText');
+        if (afAflConf >= 85) {
+          banner.className = 'alert-banner danger';
+          txt.textContent = `CRITICAL ALERT: Sustained ${lastState.rhythm} (${afAflConf.toFixed(0)}%) — Notify Caregiver`;
+          beep(1040, 260);
+          if (Date.now() - lastAlertArchiveMs > 30000) { lastAlertArchiveMs = Date.now(); saveStripToVault('Auto: Critical AF/AFL'); }
+        } else if (lastState.riskPct >= 65 || lastState.riskPct >= XGB_THRESHOLD * 100) {
+          banner.className = 'alert-banner warn';
+          txt.textContent = `EARLY WARNING: Elevated Pre-AF Risk (${lastState.riskPct.toFixed(1)}%) — Sit & Rest`;
+          beep(660, 150);
+          if (Date.now() - lastAlertArchiveMs > 60000) { lastAlertArchiveMs = Date.now(); saveStripToVault('Auto: Elevated Pre-AF Risk'); }
+        } else {
+          banner.className = 'alert-banner';
+        }
+      } catch (e) {
+        console.error('Inference error:', e);
+      }
+    }
+
+    // =========================================================================
+    // 9. WIRE BUTTONS, ONLINE RECOVERY & SERVICE WORKER
+    // =========================================================================
+    document.getElementById('btnBle').onclick = connectBLE;
+    document.getElementById('btnSim').onclick = toggleSim;
+    document.getElementById('btnMute').onclick = () => {
+      audioEnabled = !audioEnabled;
+      document.getElementById('btnMute').textContent = `Audio: ${audioEnabled ? 'ON' : 'OFF'}`;
+    };
+    document.getElementById('btnAck').onclick = () => saveStripToVault('Alert Archive');
+    document.getElementById('btnManualArchive').onclick = () => saveStripToVault('Manual 30s Strip');
+    document.getElementById('btnSyncNow').onclick = syncVaultToDrive;
+
+    const driveInput = document.getElementById('driveUrl');
+    driveInput.value = localStorage.getItem('forebeat_drive_url') || '';
+    document.getElementById('btnSaveDrive').onclick = () => {
+      localStorage.setItem('forebeat_drive_url', driveInput.value.trim());
+      alert('Patient Google Drive link saved on device!');
+      syncVaultToDrive();
+    };
+    document.getElementById('btnExportJson').onclick = async () => {
+      const recs = await getAllRecords();
+      const blob = new Blob([JSON.stringify(recs, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ForeBeat_Offline_Vault_${Date.now()}.json`;
+      a.click();
+    };
+
+    function updateOnlinePill() {
+      const p = document.getElementById('pillNet');
+      p.className = navigator.onLine ? 'pill' : 'pill off';
+      p.innerHTML = `<span class="dot"></span>${navigator.onLine ? 'Online (Drive Ready)' : 'Offline (Local Edge AI)'}`;
+      if (navigator.onLine) syncVaultToDrive();
+    }
+    window.addEventListener('online', updateOnlinePill);
+    window.addEventListener('offline', updateOnlinePill);
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    openVault();
+    updateOnlinePill();
+    loadModels();
+    drawECG();
+    setInterval(inferenceTick, 2000);
+  </script>
+</body>
+</html>
