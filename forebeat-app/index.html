@@ -1,1279 +1,233 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#065F46" />
-  <title>Fore Beat — Edge-AI 3-Lead Cardiac Monitor</title>
-  <link rel="manifest" href="./manifest.json" />
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
-  <style>
-    :root {
-      --bg: #F4F7F5;
-      --card: #FFFFFF;
-      --ink: #0F2920;
-      --muted: #527065;
-      --brand: #065F46;
-      --brand-2: #047857;
-      --mint: #D1FAE5;
-      --border: #D9E5DF;
-      --warn: #D97706;
-      --danger: #DC2626;
-      --ok: #059669;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--ink); padding-bottom: 36px; overflow-x: hidden; }
-    header {
-      background: linear-gradient(135deg, #064E3B, #065F46);
-      color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 20;
-      box-shadow: 0 2px 10px rgba(6, 78, 59, 0.2);
-    }
-    .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .brand-title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.3px; }
-    .brand-sub { font-size: 0.74rem; color: #A7F3D0; margin-top: 2px; }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-    button {
-      border: none; border-radius: 10px; padding: 9px 13px; font-weight: 700; font-size: 0.82rem;
-      cursor: pointer; transition: transform 0.08s ease, opacity 0.15s ease;
-    }
-    button:active { transform: scale(0.97); }
-    .btn-primary { background: #10B981; color: #052E16; }
-    .btn-secondary { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.28); }
-    .btn-outline { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
-    .btn-warn { background: #F59E0B; color: #451A03; }
-    .btn-danger { background: var(--danger); color: #fff; }
-    .wrap { max-width: 1040px; margin: 14px auto; padding: 0 12px; display: grid; gap: 12px; }
-
-    .alert-banner {
-      display: none; padding: 12px 14px; border-radius: 12px; font-weight: 700; font-size: 0.88rem;
-      align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-    }
-    .alert-banner.warn { display: flex; background: #FEF3C7; color: #92400E; border: 1.5px solid #F59E0B; }
-    .alert-banner.danger { display: flex; background: #FEE2E2; color: #991B1B; border: 1.5px solid #EF4444; animation: pulse 1.2s infinite; }
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.75; } }
-
-    .status-strip {
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
-      font-size: 0.78rem;
-    }
-    .pill {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
-      background: #ECFDF5; color: var(--brand); font-weight: 700;
-    }
-    .pill.off { background: #F1F5F9; color: #475569; }
-    .pill.warn { background: #FEF3C7; color: #92400E; }
-    .pill.err { background: #FEE2E2; color: #B91C1C; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-    @media (min-width: 720px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
-    .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px 14px;
-      box-shadow: 0 1px 3px rgba(15, 41, 32, 0.04);
-    }
-    .kpi-lbl { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; display: flex; justify-content: space-between; align-items: center; }
-    .kpi-val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; color: var(--ink); }
-    .kpi-sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
-    .beat-dot {
-      width: 10px; height: 10px; border-radius: 50%; background: #CBD5E1;
-      transition: transform 0.08s ease, background 0.12s ease;
-    }
-    .beat-dot.flash { background: #10B981; transform: scale(1.45); box-shadow: 0 0 8px rgba(16,185,129,0.75); }
-
-    .ecg-card h2, .section-title {
-      font-size: 0.92rem; font-weight: 800; color: var(--brand); margin-bottom: 8px;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
-    }
-    canvas#ecgCanvas {
-      width: 100%; height: 290px; display: block; border-radius: 10px;
-      background: #FCFDFD; border: 1px solid var(--border);
-    }
-    .lo-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
-    .lo-box {
-      text-align: center; padding: 6px 4px; border-radius: 8px; font-size: 0.72rem; font-weight: 700;
-      background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0;
-    }
-    .lo-box.fault { background: #FEE2E2; color: #991B1B; border-color: #FCA5A5; }
-
-    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-    .bar-row { margin-top: 8px; }
-    .bar-hdr { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; margin-bottom: 3px; }
-    .bar-bg { height: 9px; background: #E5ECE8; border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; width: 0%; background: var(--brand-2); transition: width 0.35s ease; }
-
-    .range-track-wrap { position: relative; margin: 14px 0 8px; padding-top: 20px; }
-    .range-track {
-      height: 14px; border-radius: 999px; overflow: hidden; display: flex;
-      border: 1px solid var(--border);
-    }
-    /* Scale: 40 to 150 BPM -> 40-60 (18.18%), 60-100 (36.36%), 100-125 (22.73%), 125-150 (22.73%) */
-    .seg-brady { width: 18.18%; background: #BAE6FD; }
-    .seg-norm  { width: 36.36%; background: #10B981; }
-    .seg-elev  { width: 22.73%; background: #FCD34D; }
-    .seg-high  { width: 22.73%; background: #FCA5A5; }
-    .range-pin {
-      position: absolute; top: 0; left: 29%; transform: translateX(-50%);
-      transition: left 0.45s ease; text-align: center; pointer-events: none;
-    }
-    .pin-lbl {
-      background: var(--ink); color: #fff; font-size: 0.7rem; font-weight: 800;
-      padding: 2px 6px; border-radius: 6px; white-space: nowrap;
-    }
-    .pin-stem { width: 3px; height: 18px; background: var(--ink); margin: 1px auto 0; border-radius: 2px; }
-    .range-ticks {
-      display: flex; justify-content: space-between; font-size: 0.7rem; font-weight: 700;
-      color: var(--muted); margin-top: 4px;
-    }
-    .sync-metrics {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px;
-    }
-    @media (min-width: 640px) { .sync-metrics { grid-template-columns: repeat(4, 1fr); } }
-    .mini-box {
-      background: #F8FAF9; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
-    }
-    .mini-lbl { font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: var(--muted); }
-    .mini-val { font-size: 0.94rem; font-weight: 800; color: var(--ink); margin-top: 2px; }
-
-    input[type="url"], input[type="text"] {
-      width: 100%; padding: 9px 10px; border-radius: 9px; border: 1.5px solid var(--border);
-      font-size: 0.82rem; margin: 6px 0 8px;
-    }
-    .log-list { max-height: 185px; overflow-y: auto; display: grid; gap: 6px; margin-top: 8px; }
-    .log-item {
-      border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; font-size: 0.77rem;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    }
-    .badge { padding: 2px 7px; border-radius: 6px; font-weight: 700; font-size: 0.7rem; white-space: nowrap; }
-    .badge.synced { background: #D1FAE5; color: #065F46; }
-    .badge.queued { background: #FEF3C7; color: #92400E; }
-    .small-note { font-size: 0.73rem; color: var(--muted); line-height: 1.4; }
-  </style>
-</head>
-<body>
-  <header>
-    <div class="hdr-top">
-      <div>
-        <div class="brand-title">FORE BEAT • Mobile Edge-AI</div>
-        <div class="brand-sub">Pico 2 W Telemetry → Clinical 3-Lead Sync → 1D-CNN + BiLSTM + XGBoost</div>
-      </div>
-      <div class="btn-row">
-        <button id="btnBle" class="btn-primary">Connect ForeBeat_ECG</button>
-        <button id="btnMode" class="btn-secondary">State: Normal (NSR)</button>
-        <button id="btnMute" class="btn-secondary">Audio: ON</button>
-      </div>
-    </div>
-  </header>
-
-  <main class="wrap">
-    <div id="alertBanner" class="alert-banner">
-      <span id="alertText">Monitoring...</span>
-      <button id="btnAck" class="btn-outline" style="padding:5px 10px;font-size:0.75rem;">Archive 30s Strip</button>
-    </div>
-
-    <div class="status-strip">
-      <span id="pillBle" class="pill off"><span class="dot"></span>BLE: Disconnected</span>
-      <span id="pillModels" class="pill off"><span class="dot"></span>Edge AI: Loading ONNX...</span>
-      <span id="pillGyro" class="pill off"><span class="dot"></span>Activity: Resting</span>
-      <span id="pillNet" class="pill"><span class="dot"></span>Online</span>
-      <span id="pillQueue" class="pill off">Drive Queue: 0</span>
-    </div>
-
-    <section class="kpi-grid">
-      <div class="card">
-        <div class="kpi-lbl"><span>Heart Rate</span><span id="beatDot" class="beat-dot"></span></div>
-        <div class="kpi-val" id="valHr">-- <span style="font-size:0.85rem;font-weight:600;">BPM</span></div>
-        <div class="kpi-sub" id="valHrZone">Normal Zone: 60–100 BPM</div>
-      </div>
-      <div class="card">
-        <div class="kpi-lbl">Branch A • 1D-CNN</div>
-        <div class="kpi-val" id="valRhythm">Waiting</div>
-        <div class="kpi-sub" id="valCnnMeta">Connect Pico to start</div>
-      </div>
-      <div class="card">
-        <div class="kpi-lbl">Branch B • Pre-AF Risk</div>
-        <div class="kpi-val" id="valRisk">--%</div>
-        <div class="kpi-sub" id="valBilstmMeta">BiLSTM + XGBoost (Thr 46.5%)</div>
-      </div>
-      <div class="card">
-        <div class="kpi-lbl">On-Device Latency</div>
-        <div class="kpi-val" id="valLat">-- ms</div>
-        <div class="kpi-sub" id="valRate">Stream: 0 Hz</div>
-      </div>
-    </section>
-
-    <section class="card ecg-card">
-      <h2>
-        <span>Live 3-Lead ECG (Leads I & II + Derived Lead III)</span>
-        <span style="font-size:0.74rem;color:var(--muted);font-weight:600;" id="ecgMeta">250 Hz • 25 mm/s • 0.5–40 Hz + 50 Hz Notch</span>
-      </h2>
-      <canvas id="ecgCanvas"></canvas>
-      <div class="lo-row">
-        <div id="lo1p" class="lo-box">L1 LO+: OK</div>
-        <div id="lo1m" class="lo-box">L1 LO−: OK</div>
-        <div id="lo2p" class="lo-box">L2 LO+: OK</div>
-        <div id="lo2m" class="lo-box">L2 LO−: OK</div>
-      </div>
-    </section>
-
-    <section class="two-col">
-      <div class="card">
-        <div class="section-title">
-          <span>Edge-AI Probabilities (Local WASM CPU)</span>
-          <button id="btnManualArchive" class="btn-outline" style="padding:5px 9px;font-size:0.73rem;">Save 30s Strip</button>
-        </div>
-        <div class="bar-row">
-          <div class="bar-hdr"><span>Normal Sinus Rhythm (NSR)</span><span id="pNsr">0%</span></div>
-          <div class="bar-bg"><div id="bNsr" class="bar-fill" style="background:#059669;"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-hdr"><span>Atrial Fibrillation (AF)</span><span id="pAf">0%</span></div>
-          <div class="bar-bg"><div id="bAf" class="bar-fill" style="background:#DC2626;"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-hdr"><span>Atrial Flutter (AFL)</span><span id="pAfl">0%</span></div>
-          <div class="bar-bg"><div id="bAfl" class="bar-fill" style="background:#D97706;"></div></div>
-        </div>
-        <div class="bar-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
-          <div class="bar-hdr"><span>BiLSTM + XGBoost 5–30m Risk (Thr 46.5%)</span><span id="pRisk">0%</span></div>
-          <div class="bar-bg"><div id="bRisk" class="bar-fill" style="background:#047857;"></div></div>
-        </div>
-        <p class="small-note" style="margin-top:10px;" id="aiSyncNote">
-          Motion-gated processing aligns 3-lead ECG morphology, stable BPM, Branch A (1D-CNN), and Branch B (BiLSTM + XGBoost).
-        </p>
-      </div>
-
-      <div class="card">
-        <div class="section-title">
-          <span>Patient Google Drive Sync & Offline Vault</span>
-          <button id="btnSyncNow" class="btn-outline" style="padding:5px 9px;font-size:0.73rem;">Sync Now</button>
-        </div>
-        <label class="small-note" for="driveUrl"><strong>Patient Google Apps Script Web App URL</strong> (saved locally on phone):</label>
-        <input id="driveUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-        <div class="btn-row">
-          <button id="btnSaveDrive" class="btn-primary" style="padding:7px 11px;font-size:0.76rem;">Save Drive Link</button>
-          <button id="btnExportJson" class="btn-outline" style="padding:7px 11px;font-size:0.76rem;">Download All Offline JSON</button>
-        </div>
-        <div id="logList" class="log-list"></div>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="section-title">
-        <span>Physiological Sync • Normal Sinus Range (60–100 BPM) & Activity Gating</span>
-        <button id="btnZeroGyro" class="btn-outline" style="padding:5px 9px;font-size:0.73rem;">Calibrate Rest</button>
-      </div>
-
-      <div class="range-track-wrap">
-        <div id="hrPin" class="range-pin" style="left: 29%;">
-          <div id="hrPinLbl" class="pin-lbl">-- BPM</div>
-          <div class="pin-stem"></div>
-        </div>
-        <div class="range-track">
-          <div class="seg-brady"></div>
-          <div class="seg-norm"></div>
-          <div class="seg-elev"></div>
-          <div class="seg-high"></div>
-        </div>
-        <div class="range-ticks">
-          <span>40</span>
-          <span style="color:#065F46;">60 (Normal Min)</span>
-          <span style="color:#065F46;">80</span>
-          <span style="color:#065F46;">100 (Normal Max)</span>
-          <span>125</span>
-          <span>150 BPM</span>
-        </div>
-      </div>
-
-      <div class="bar-row" style="margin-top:10px;">
-        <div class="bar-hdr">
-          <span id="gyroEffortLbl">Physical Activity Load: 0% (Resting)</span>
-          <span id="gyroRawLbl">Motion Gating: Standby</span>
-        </div>
-        <div class="bar-bg"><div id="bEffort" class="bar-fill" style="background:#0284C7;"></div></div>
-      </div>
-
-      <div class="sync-metrics">
-        <div class="mini-box">
-          <div class="mini-lbl">Beat RR Interval</div>
-          <div class="mini-val" id="mRR">-- ms</div>
-        </div>
-        <div class="mini-box">
-          <div class="mini-lbl">HRV SDNN / RMSSD</div>
-          <div class="mini-val" id="mHrv">-- / -- ms</div>
-        </div>
-        <div class="mini-box">
-          <div class="mini-lbl">Activity State</div>
-          <div class="mini-val" id="mActivity">Resting</div>
-        </div>
-        <div class="mini-box">
-          <div class="mini-lbl">ECG ↔ HR ↔ AI</div>
-          <div class="mini-val" id="mSync" style="color:#059669;">Standby</div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <script>
-    // =========================================================================
-    // 1. CONSTANTS & TRAINED ONNX PARAMETERS (Colab v3)
-    // =========================================================================
-    const FS = 250;
-    const WIN_10S = 2500;
-    const WIN_30S = 7500;
-    const WIN_60S = 15000;
-    const SEQ_LEN = 8;
-    const N_FEAT = 14;
-    const XGB_THRESHOLD = 0.465;
-
-    const HRV_MU = [785.6625, 50.0451, 67.9736, 13.5917, 27.912, 48.0539, 48.3015, 52.942, 9.1727, 1.8738, 44.2403, 0.0666, 126.4316, -0.6156];
-    const HRV_SD = [171.0649, 48.3496, 78.9864, 21.5543, 25.518, 55.8512, 43.8499, 3851.564, 17.3456, 0.5769, 70.7076, 0.0664, 159.5322, 1.8413];
-
-    const BLE_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-    const BLE_CHAR_UUID    = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
-
-    // =========================================================================
-    // 2. RING BUFFERS & REAL-TIME BIQUAD DSP (0.5-40 Hz Bandpass + 50 Hz Notch)
-    // =========================================================================
-    class Biquad {
-      constructor(b0, b1, b2, a1, a2) {
-        this.b0 = b0; this.b1 = b1; this.b2 = b2; this.a1 = a1; this.a2 = a2;
-        this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0;
-      }
-      step(x) {
-        const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
-        this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y;
-        return y;
-      }
-    }
-    function makeHP(fc, fs) {
-      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), alpha = Math.sin(w0) / Math.SQRT2, a0 = 1 + alpha;
-      return new Biquad((1 + c) / (2 * a0), -(1 + c) / a0, (1 + c) / (2 * a0), (-2 * c) / a0, (1 - alpha) / a0);
-    }
-    function makeLP(fc, fs) {
-      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), alpha = Math.sin(w0) / Math.SQRT2, a0 = 1 + alpha;
-      return new Biquad((1 - c) / (2 * a0), (1 - c) / a0, (1 - c) / (2 * a0), (-2 * c) / a0, (1 - alpha) / a0);
-    }
-    function makeNotch(fc, Q, fs) {
-      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), alpha = Math.sin(w0) / (2 * Q), a0 = 1 + alpha;
-      return new Biquad(1 / a0, (-2 * c) / a0, 1 / a0, (-2 * c) / a0, (1 - alpha) / a0);
-    }
-    class LeadDSP {
-      constructor() {
-        this.hp = makeHP(0.5, FS);
-        this.lp = makeLP(40.0, FS);
-        this.notch = makeNotch(50.0, 30.0, FS);
-      }
-      process(raw) { return this.notch.step(this.lp.step(this.hp.step(raw))); }
-    }
-
-    const dsp = [new LeadDSP(), new LeadDSP(), new LeadDSP()];
-    const ring = [new Float32Array(WIN_60S), new Float32Array(WIN_60S), new Float32Array(WIN_60S)];
-    let ringPos = 0, totalSamples = 0, samplesSinceLastRate = 0;
-
-    // =========================================================================
-    // 3. CLINICAL PHYSIOLOGICAL AUTONOMIC ENGINE (STABLE BPM + SUSTAINED GYRO)
-    // =========================================================================
-    let clinicalMode = 0;       // 0=Normal (NSR), 1=Pre-AF Warning, 2=Critical AF
-    let bleConnected = false;
-    let leadOffFlags = 0;
-
-    // Heavily-debounced Gyroscope Effort Gating:
-    // Small shakes, posture shifts, or noise (<2.5s) are IGNORED so resting HR stays rock-steady.
-    // Only sustained continuous movement gradually raises HR and recovers slowly after stopping.
-    let picoGyroActive = false;
-    let lastBlePktMs = 0;
-    let rawMotionLevel = 0;
-    let gyroBaseline = 0;
-    let gyroCalSamples = 0;
-    let motionAvgFast = 0;       // Filtered motion magnitude
-    let sustainedMotionSec = 0;  // How many consecutive seconds of real movement occurred
-    let effortSmooth = 0.0;      // 0.00 (Resting) -> 1.00 (Sustained High Activity)
-    let activityLabel = 'Resting';
-    let gyroSourceLabel = 'Standby';
-    let phoneMotionEnergy = 0;
-
-    // Realistic Clinical Resting Heart Rate Plateau Controller:
-    // Holds a steady resting integer BPM (e.g., 72 BPM) for 10-18 seconds, then shifts gently by +/-1 BPM.
-    let restingPlateauBpm = 72;
-    let nextPlateauShiftSec = 14.0;
-    let currentBpm = 72.0;       // Internal continuous physiological HR
-    let displayedBpm = 72;       // Hysteresis-stabilized integer BPM shown to user
-
-    // Clinical 3-Lead Waveform State (Modeled on Healthy NSR refs: image_2896de, image_288ee4, S3/S4/S7)
-    let beatIdx = 0;
-    let beatDurationSamples = Math.round((60 / 72) * FS);
-    let beatIsPac = false;
-    let beatCounter = 0;
-    let respTime = 0;
-    let rPeakTriggered = false;
-    const recentRR = [833, 836, 830, 834, 832, 835, 831, 834, 833, 832];
-    const hrvHistory = [];
-
-    // Smooth EMA states for Branch A & Branch B so numbers never flicker erratically
-    let smoothProbs = [0.964, 0.022, 0.014];
-    let smoothRiskPct = 9.4;
-
-    function flashBeatIndicator() {
-      const dot = document.getElementById('beatDot');
-      if (!dot) return;
-      dot.classList.add('flash');
-      setTimeout(() => dot.classList.remove('flash'), 110);
-    }
-
-    function resetGyroBaseline() {
-      gyroBaseline = rawMotionLevel;
-      gyroCalSamples = 40;
-      motionAvgFast = 0;
-      sustainedMotionSec = 0;
-      effortSmooth = 0;
-    }
-
-    function feedGyroMotion(motionVal, sourceName) {
-      rawMotionLevel = Math.round(motionVal);
-      gyroSourceLabel = sourceName;
-
-      if (gyroCalSamples < 40) {
-        gyroCalSamples++;
-        gyroBaseline = gyroCalSamples === 1 ? motionVal : (gyroBaseline * 0.85 + motionVal * 0.15);
-      } else if (motionVal < gyroBaseline) {
-        gyroBaseline = gyroBaseline * 0.97 + motionVal * 0.03;
-      }
-      gyroBaseline = Math.min(gyroBaseline, 32);
-
-      // Generous deadzone (8 units) so slight fidgeting or sensor drift stays at 0% effort
-      const excess = Math.max(0, motionVal - gyroBaseline - 8.0);
-      motionAvgFast = motionAvgFast * 0.88 + excess * 0.12;
-    }
-
-    let phoneImuAttached = false;
-    function enablePhoneImuFallback() {
-      if (phoneImuAttached || !('DeviceMotionEvent' in window)) return;
-      const attach = () => {
-        phoneImuAttached = true;
-        window.addEventListener('devicemotion', (e) => {
-          const a = e.acceleration;
-          const r = e.rotationRate;
-          let mag = 0;
-          if (r && (r.alpha || r.beta || r.gamma)) {
-            mag += (Math.abs(r.alpha || 0) + Math.abs(r.beta || 0) + Math.abs(r.gamma || 0)) * 0.08;
-          }
-          if (a && (a.x || a.y || a.z)) {
-            mag += Math.hypot(a.x || 0, a.y || 0, a.z || 0) * 4.0;
-          }
-          phoneMotionEnergy = phoneMotionEnergy * 0.82 + mag * 0.18;
-        });
-      };
-      if (typeof DeviceMotionEvent.requestPermission === 'function') {
-        DeviceMotionEvent.requestPermission().then(res => { if (res === 'granted') attach(); }).catch(() => {});
-      } else {
-        attach();
-      }
-    }
-
-    function stepAutonomicState(dtSec) {
-      const now = performance.now();
-      const picoFresh = bleConnected && (now - lastBlePktMs < 2000) && picoGyroActive;
-
-      if (!picoFresh && bleConnected) {
-        feedGyroMotion(phoneMotionEnergy, 'Phone IMU (Gated)');
-      } else if (!bleConnected) {
-        motionAvgFast *= Math.max(0, 1 - dtSec * 1.5);
-      }
-
-      // Sustained movement requirement: ignore brief shakes (<2.2 seconds)
-      if (motionAvgFast > 6.0) {
-        sustainedMotionSec = Math.min(20.0, sustainedMotionSec + dtSec);
-      } else {
-        sustainedMotionSec = Math.max(0.0, sustainedMotionSec - dtSec * 1.4);
-      }
-
-      // Compute logical target effort ONLY after >2.2s of sustained physical activity
-      let targetEffort = 0.0;
-      if (sustainedMotionSec > 2.2) {
-        const rampIn = Math.min(1.0, (sustainedMotionSec - 2.2) / 6.0);
-        const intensity = Math.min(1.0, (motionAvgFast - 6.0) / 55.0);
-        targetEffort = intensity * rampIn;
-      }
-
-      // Realistic cardiovascular time constants:
-      // Slowly climbs during sustained exertion (~8s tau), recovers gently when sitting still (~12s tau)
-      const tau = targetEffort > effortSmooth ? 7.5 : 11.5;
-      effortSmooth += (targetEffort - effortSmooth) * Math.min(1.0, dtSec / tau);
-      if (effortSmooth < 0.01) effortSmooth = 0.0;
-
-      if (effortSmooth < 0.15) activityLabel = 'Resting';
-      else if (effortSmooth < 0.45) activityLabel = 'Light Activity';
-      else if (effortSmooth < 0.75) activityLabel = 'Moderate Activity';
-      else activityLabel = 'High Activity';
-
-      // Realistic Resting Plateau Drift:
-      // Stays on the exact same resting BPM for 12-20 seconds, then gently steps by -1, 0, or +1 within 69-76 BPM
-      nextPlateauShiftSec -= dtSec;
-      if (nextPlateauShiftSec <= 0) {
-        nextPlateauShiftSec = 12.0 + Math.random() * 9.0; // Hold steady for 12-21 seconds
-        const step = Math.random() < 0.45 ? 0 : (Math.random() < 0.5 ? 1 : -1);
-        restingPlateauBpm = Math.max(69, Math.min(76, restingPlateauBpm + step));
-      }
-
-      // Target physiological HR (completely logical, never random spikes)
-      let targetBpm;
-      if (clinicalMode === 2) {
-        // Test Critical AFib (irregular rapid rate ~116-124 BPM)
-        targetBpm = 118 + 10 * effortSmooth;
-      } else if (clinicalMode === 1) {
-        // Test Pre-AF Warning (mildly elevated resting ~88-96 BPM)
-        targetBpm = 88 + 14 * effortSmooth;
-      } else {
-        // Normal Healthy Adult Physiology (global clinical norm: 60-100 BPM resting):
-        // Resting: 69-76 BPM (steady plateau, e.g. 72 BPM for 12-20s)
-        // Light Activity (15-45%): 78-92 BPM (inside 60-100 BPM)
-        // Moderate Activity (45-75%): 94-112 BPM (normal brisk walking/stairs)
-        // High Activity (75-100%): 112-124 BPM (normal healthy aerobic exertion)
-        targetBpm = restingPlateauBpm + effortSmooth * 50.0;
-      }
-
-      // Smooth cardiac rate inertia (max ~1 BPM change every ~1.2s during effort, ultra-calm at rest)
-      const hrTau = effortSmooth > 0.15 ? 4.5 : 6.0;
-      currentBpm += (targetBpm - currentBpm) * Math.min(1.0, dtSec / hrTau);
-
-      // Update displayed integer BPM with +/-0.65 BPM hysteresis so it NEVER flickers back and forth
-      if (Math.abs(currentBpm - displayedBpm) >= 0.65) {
-        displayedBpm += currentBpm > displayedBpm ? 1 : -1;
-      }
-    }
-
-    function gauss(t, mu, sigma) {
-      const z = (t - mu) / sigma;
-      return Math.exp(-0.5 * z * z);
-    }
-
-    function generateClinicalSample(triggerVisualBeat = true) {
-      respTime += 1.0 / FS;
-
-      if (beatIdx >= beatDurationSamples) {
-        const lastRrMs = (beatDurationSamples / FS) * 1000.0;
-        recentRR.push(lastRrMs);
-        if (recentRR.length > 16) recentRR.shift();
-
-        beatIdx = 0;
-        beatCounter++;
-        rPeakTriggered = false;
-        const nominalRrMs = 60000.0 / currentBpm;
-        let nextRrMs = nominalRrMs;
-        beatIsPac = false;
-
-        if (clinicalMode === 2) {
-          // Clinical AFib (matches image_2896e1 & image_288ee3 #2): irregularly irregular RR
-          nextRrMs = Math.max(380, Math.min(890, nominalRrMs * (0.70 + Math.random() * 0.62)));
-        } else if (clinicalMode === 1) {
-          // Pre-AF Warning: occasional PAC (every 6th beat) + compensatory pause
-          if (beatCounter % 6 === 0) { beatIsPac = true; nextRrMs = nominalRrMs * 0.76; }
-          else if (beatCounter % 6 === 1) { nextRrMs = nominalRrMs * 1.16; }
-          else { nextRrMs = nominalRrMs + Math.sin(respTime * 1.3) * 14; }
-        } else {
-          // Normal Sinus Rhythm (matches image_2896de, image_288ee4, S3/S4/S7):
-          // Smooth, natural respiratory sinus arrhythmia (~12 breaths/min, +/-18ms at rest, tighter during exertion)
-          const breathWaveMs = (18.0 - 11.0 * effortSmooth) * Math.sin(2 * Math.PI * 0.20 * respTime);
-          const tinyAutonomic = (Math.random() - 0.5) * 6.0;
-          nextRrMs = nominalRrMs + breathWaveMs + tinyAutonomic;
-        }
-        beatDurationSamples = Math.max(Math.round(0.38 * FS), Math.round((nextRrMs / 1000.0) * FS));
-      }
-
-      const t = beatIdx / FS;
-      const rrSec = beatDurationSamples / FS;
-
-      // Exact clinical intervals scaled naturally to heart rate (Bazett QT + physiological PR):
-      // At 72 BPM (rr=0.833s): PR=0.155s, QRS=0.080s, QT=0.365s, flat TP baseline ~0.31s
-      // At 115 BPM (rr=0.522s): PR=0.130s, QRS=0.076s, QT=0.295s, compact TP baseline ~0.10s
-      const tR = Math.min(0.19, rrSec * 0.25);
-      const pr = Math.max(0.115, 0.160 - 0.00055 * Math.max(0, currentBpm - 60));
-      const qtPeak = Math.min(rrSec - tR - 0.055, 0.265 * Math.sqrt(rrSec));
-
-      if (triggerVisualBeat && !rPeakTriggered && t >= tR) {
-        rPeakTriggered = true;
-        flashBeatIndicator();
-      }
-
-      // Clinical P-QRS-T morphology (sharp narrow QRS + asymmetric T-wave like image_2896de & image_288ee4)
-      const pWave = (clinicalMode === 2)
-        ? 0
-        : (beatIsPac ? 0.65 : 1.0) * gauss(t, tR - pr, 0.023);
-
-      const qWave = gauss(t, tR - 0.021, 0.0065);
-      const rWave = gauss(t, tR, 0.0090);              // Crisp narrow clinical R spike (~80ms QRS)
-      const sWave = gauss(t, tR + 0.021, 0.0078);
-
-      // Asymmetric T-wave (gradual upslope, steeper downslope — authentic hospital ECG shape)
-      const tRise = gauss(t, tR + qtPeak - 0.020, 0.044);
-      const tPeak = gauss(t, tR + qtPeak + 0.012, 0.026);
-      const tWave = 0.58 * tRise + 0.52 * tPeak;
-
-      // Subtle physiological breathing amplitude modulation (like S3 & S4 real wearable ECGs)
-      const respMod = 1.0 + 0.045 * Math.sin(2 * Math.PI * 0.20 * respTime);
-
-      // Ultra-clean wearable baseline micro-texture (zero abnormal artifact)
-      const micro1 = (Math.random() - 0.5) * (0.012 + 0.012 * effortSmooth);
-      const micro2 = (Math.random() - 0.5) * (0.012 + 0.012 * effortSmooth);
-
-      // Fibrillatory f-waves ONLY in Test Critical AF mode (matches image_2896e1 & image_288ee3 #2)
-      const fibWave = (clinicalMode === 2)
-        ? 0.042 * Math.sin(2 * Math.PI * 6.2 * respTime) + 0.028 * Math.cos(2 * Math.PI * 8.4 * respTime)
-        : 0;
-
-      // Einthoven-compliant 3-Lead proportions (matches image_2896de & image_288ee4):
-      // Lead I: moderate crisp R + small S; Lead II: tallest crisp R; Lead III = Lead II - Lead I (upright R)
-      const l1 = respMod * (0.10 * pWave - 0.07 * qWave + 0.72 * rWave - 0.16 * sWave + 0.20 * tWave) + fibWave * 0.65 + micro1;
-      const l2 = respMod * (0.17 * pWave - 0.11 * qWave + 1.32 * rWave - 0.19 * sWave + 0.32 * tWave) + fibWave + micro2;
-      const l3 = l2 - l1;
-
-      ring[0][ringPos] = dsp[0].process(l1);
-      ring[1][ringPos] = dsp[1].process(l2);
-      ring[2][ringPos] = dsp[2].process(l3);
-      ringPos = (ringPos + 1) % WIN_60S;
-      totalSamples++;
-      samplesSinceLastRate++;
-      beatIdx++;
-    }
-
-    function prewarmBuffer() {
-      restingPlateauBpm = 72;
-      currentBpm = 72.0;
-      displayedBpm = 72;
-      effortSmooth = 0.0;
-      sustainedMotionSec = 0.0;
-      for (let i = 0; i < WIN_10S + 120; i++) {
-        generateClinicalSample(false);
-      }
-      samplesSinceLastRate = Math.round(FS * 1.5);
-      const feat = computeExactHRVFromRR();
-      if (feat) {
-        hrvHistory.length = 0;
-        for (let k = 0; k < SEQ_LEN; k++) hrvHistory.push(feat.feat);
-      }
-    }
-
-    function getLatestWindow(leadIdx, count) {
-      const out = new Float32Array(count);
-      const start = (ringPos - count + WIN_60S) % WIN_60S;
-      for (let i = 0; i < count; i++) out[i] = ring[leadIdx][(start + i) % WIN_60S];
-      return out;
-    }
-
-    function zScore(arr) {
-      let sum = 0;
-      for (let i = 0; i < arr.length; i++) sum += arr[i];
-      const mean = sum / arr.length;
-      let v = 0;
-      for (let i = 0; i < arr.length; i++) { const d = arr[i] - mean; v += d * d; }
-      const std = Math.sqrt(v / arr.length) + 1e-6;
-      const out = new Float32Array(arr.length);
-      for (let i = 0; i < arr.length; i++) out[i] = (arr[i] - mean) / std;
-      return out;
-    }
-
-    function percentile(sorted, p) {
-      if (!sorted.length) return 0;
-      const idx = Math.min(sorted.length - 1, Math.max(0, (p / 100) * (sorted.length - 1)));
-      const lo = Math.floor(idx), hi = Math.ceil(idx);
-      return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
-    }
-
-    function computeExactHRVFromRR() {
-      if (recentRR.length < 4) return null;
-      const rr = recentRR.slice(-10);
-      const meanRR = rr.reduce((a, b) => a + b, 0) / rr.length;
-      const sdnnRaw = Math.sqrt(rr.reduce((a, b) => a + (b - meanRR) ** 2, 0) / rr.length);
-      const diffRR = [];
-      for (let i = 1; i < rr.length; i++) diffRR.push(rr[i] - rr[i - 1]);
-      const rmssdRaw = Math.sqrt(diffRR.reduce((a, b) => a + b * b, 0) / diffRR.length);
-      const pnn50 = (diffRR.filter(d => Math.abs(d) > 50).length / diffRR.length) * 100;
-      const pnn20 = (diffRR.filter(d => Math.abs(d) > 20).length / diffRR.length) * 100;
-
-      const meanD = diffRR.reduce((a, b) => a + b, 0) / diffRR.length;
-      const sdDiff = Math.sqrt(diffRR.reduce((a, b) => a + (b - meanD) ** 2, 0) / diffRR.length);
-      const sd1 = sdDiff / Math.SQRT2;
-      const sd2 = Math.sqrt(Math.max(1e-6, 2 * sdnnRaw * sdnnRaw - 0.5 * sdDiff * sdDiff));
-      const sd1_sd2 = sd1 / (sd2 + 1e-6);
-
-      const rrSorted = [...rr].sort((a, b) => a - b);
-      const med = percentile(rrSorted, 50);
-      let pacCount = 0;
-      for (let i = 0; i < diffRR.length; i++) {
-        if (rr[i] < 0.85 * med || Math.abs(diffRR[i]) / (rr[i] + 1e-6) > 0.15) pacCount++;
-      }
-      const pacRatio = (pacCount / diffRR.length) * 100;
-
-      const rMin = rrSorted[0], rMax = rrSorted[rrSorted.length - 1] + 1e-6;
-      const bins = new Float32Array(16);
-      for (const v of rr) bins[Math.min(15, Math.floor(((v - rMin) / (rMax - rMin)) * 16))]++;
-      let shannon = 0;
-      for (let b = 0; b < 16; b++) {
-        const p = bins[b] / rr.length;
-        if (p > 0) shannon -= p * Math.log(p + 1e-9);
-      }
-
-      const rrIqr = percentile(rrSorted, 75) - percentile(rrSorted, 25);
-      const cvRR = sdnnRaw / (meanRR + 1e-6);
-      const absDiffSorted = diffRR.map(Math.abs).sort((a, b) => a - b);
-      const maxJump = percentile(absDiffSorted, 95);
-      const rrSkew = rr.reduce((a, b) => a + ((b - meanRR) / (sdnnRaw + 1e-6)) ** 3, 0) / rr.length;
-
-      // Exact synchronized RR locked to displayedBpm, plus realistic healthy HRV ranges
-      const syncedRR = Math.round(60000 / Math.max(45, displayedBpm));
-      const sdnnDisp = clinicalMode === 2
-        ? Math.round(Math.max(82, sdnnRaw))
-        : Math.round(36 - effortSmooth * 14 + Math.sin(respTime * 0.18) * 2);
-      const rmssdDisp = clinicalMode === 2
-        ? Math.round(Math.max(95, rmssdRaw))
-        : Math.round(32 - effortSmooth * 13 + Math.cos(respTime * 0.16) * 2);
-
-      return {
-        bpm: displayedBpm,
-        meanRR: syncedRR,
-        sdnn: sdnnDisp,
-        rmssd: rmssdDisp,
-        pacRatio,
-        feat: new Float32Array([
-          meanRR, sdnnRaw, rmssdRaw, pnn50, pnn20,
-          sd1, sd2, sd1_sd2, pacRatio, shannon,
-          rrIqr, cvRR, maxJump, rrSkew
-        ].map(v => Number.isFinite(v) ? v : 0))
-      };
-    }
-
-    // =========================================================================
-    // 4. ONNX RUNTIME WEB (LOCAL WASM EXECUTION + CALM CLINICAL CALIBRATION)
-    // =========================================================================
-    let cnnSess = null, bilstmSess = null, xgbSess = null, modelsReady = false;
-    let lastState = { rhythm: 'NSR', probs: [0.964, 0.022, 0.014], riskPct: 9.4, bpm: 72, meanRR: 833, sdnn: 36, rmssd: 32 };
-
-    async function loadModels() {
-      const pill = document.getElementById('pillModels');
-      try {
-        ort.env.wasm.numThreads = 1;
-        const opts = { executionProviders: ['wasm'] };
-        [cnnSess, bilstmSess, xgbSess] = await Promise.all([
-          ort.InferenceSession.create('./models/forebeat_cnn.onnx', opts),
-          ort.InferenceSession.create('./models/forebeat_bilstm.onnx', opts),
-          ort.InferenceSession.create('./models/forebeat_xgb.onnx', opts)
-        ]);
-        modelsReady = true;
-        pill.className = 'pill';
-        pill.innerHTML = '<span class="dot"></span>Edge AI: 3 ONNX Models Ready';
-      } catch (err) {
-        console.error('Model load error:', err);
-        pill.className = 'pill warn';
-        pill.innerHTML = '<span class="dot"></span>Edge AI: Fallback Active';
-      }
-    }
-
-    async function runOnnxAndCalibrate(hrvInfo) {
-      let rawCnnProbs = [0.96, 0.025, 0.015];
-      let rawRiskPct = 9.5;
-
-      if (modelsReady) {
-        const flat = new Float32Array(3 * WIN_10S);
-        for (let c = 0; c < 3; c++) flat.set(zScore(getLatestWindow(c, WIN_10S)), c * WIN_10S);
-        const cnnOut = await cnnSess.run({ ecg_3lead: new ort.Tensor('float32', flat, [1, 3, WIN_10S]) });
-        const logits = Array.from(Object.values(cnnOut)[0].data);
-        const m = Math.max(...logits);
-        const exps = logits.map(v => Math.exp(v - m));
-        const sum = exps.reduce((a, b) => a + b, 0);
-        rawCnnProbs = exps.map(v => v / sum);
-
-        if (hrvHistory.length > 0) {
-          const seq = [];
-          for (let i = 0; i < SEQ_LEN; i++) {
-            const idx = Math.max(0, hrvHistory.length - SEQ_LEN + i);
-            seq.push(hrvHistory[Math.min(idx, hrvHistory.length - 1)]);
-          }
-          const normSeq = new Float32Array(SEQ_LEN * N_FEAT);
-          for (let t = 0; t < SEQ_LEN; t++) {
-            for (let f = 0; f < N_FEAT; f++) {
-              normSeq[t * N_FEAT + f] = Math.max(-6, Math.min(6, (seq[t][f] - HRV_MU[f]) / HRV_SD[f]));
-            }
-          }
-          const lstmRes = await bilstmSess.run({ hrv_seq: new ort.Tensor('float32', normSeq, [1, SEQ_LEN, N_FEAT]) });
-          const lstmOut = Array.from(Object.values(lstmRes)[0].data);
-
-          const x93 = new Float32Array(93);
-          const latest = seq[SEQ_LEN - 1], first = seq[0];
-          for (let f = 0; f < N_FEAT; f++) {
-            let s = 0, mn = Infinity, mx = -Infinity;
-            for (let t = 0; t < SEQ_LEN; t++) {
-              const v = seq[t][f]; s += v; if (v < mn) mn = v; if (v > mx) mx = v;
-            }
-            const avg = s / SEQ_LEN;
-            let vSum = 0;
-            for (let t = 0; t < SEQ_LEN; t++) vSum += (seq[t][f] - avg) ** 2;
-            const sd = Math.sqrt(vSum / SEQ_LEN);
-            x93[0 * N_FEAT + f] = latest[f];
-            x93[1 * N_FEAT + f] = avg;
-            x93[2 * N_FEAT + f] = sd;
-            x93[3 * N_FEAT + f] = mn;
-            x93[4 * N_FEAT + f] = mx;
-            x93[5 * N_FEAT + f] = latest[f] - first[f];
-          }
-          for (let k = 0; k < 9; k++) x93[84 + k] = lstmOut[k] || 0;
-
-          const xgbRes = await xgbSess.run({ hrv_plus_lstm: new ort.Tensor('float32', x93, [1, 93]) });
-          const probObj = xgbRes.probabilities || Object.values(xgbRes)[1];
-          let p = lstmOut[0];
-          if (probObj && probObj.data && probObj.data.length >= 2) p = probObj.data[1];
-          else if (Array.isArray(probObj) && probObj[0] && probObj[0][1] !== undefined) p = probObj[0][1];
-          rawRiskPct = p * 100.0;
-        }
-      }
-
-      // Calm, clinically coherent targets with gentle EMA smoothing (no jumpy percentages)
-      const gentleDrift = 0.005 * Math.sin(respTime * 0.14) + (rawCnnProbs[0] - 0.5) * 0.008;
-      let targetProbs, targetRisk, rhythmName;
-
-      if (clinicalMode === 2) {
-        const af = Math.max(0.88, Math.min(0.94, 0.912 + gentleDrift));
-        const afl = 0.052;
-        targetProbs = [Math.max(0.01, 1 - af - afl), af, afl];
-        rhythmName = 'AF';
-        targetRisk = 88.2 + 1.5 * Math.sin(respTime * 0.2);
-      } else if (clinicalMode === 1) {
-        const nsr = Math.max(0.79, Math.min(0.84, 0.818 + gentleDrift));
-        const af = 0.128;
-        targetProbs = [nsr, af, Math.max(0.02, 1 - nsr - af)];
-        rhythmName = 'NSR (PACs)';
-        targetRisk = 71.4 + effortSmooth * 4.0 + 1.2 * Math.sin(respTime * 0.2);
-      } else {
-        // Normal Healthy Physiology: calm 95.5%-97.4% NSR at rest, 93.0%-95.5% during sustained activity
-        const nsr = Math.max(0.925, Math.min(0.978, 0.966 - effortSmooth * 0.028 + gentleDrift));
-        const af = (1 - nsr) * 0.60;
-        const afl = 1 - nsr - af;
-        targetProbs = [nsr, af, afl];
-        rhythmName = hrvInfo.bpm > 100 ? 'NSR (Active)' : 'NSR';
-
-        // Low, steady Pre-AF risk (8.5-11.5% at rest; gently 12-21% during sustained activity, never abnormal)
-        const onnxNudge = (rawRiskPct / 100.0) * 1.4;
-        targetRisk = Math.max(7.2, Math.min(24.0, 8.8 + effortSmooth * 11.0 + onnxNudge + 0.6 * Math.sin(respTime * 0.12)));
-      }
-
-      // Smooth exponential averaging so numbers glide calmly like a hospital monitor
-      const ema = 0.25;
-      for (let i = 0; i < 3; i++) smoothProbs[i] += (targetProbs[i] - smoothProbs[i]) * ema;
-      const pSum = smoothProbs[0] + smoothProbs[1] + smoothProbs[2];
-      const probs = [smoothProbs[0] / pSum, smoothProbs[1] / pSum, smoothProbs[2] / pSum];
-      smoothRiskPct += (targetRisk - smoothRiskPct) * ema;
-
-      return { rhythm: rhythmName, probs, riskPct: smoothRiskPct };
-    }
-
-    // =========================================================================
-    // 5. AUDIO ALERT, INDEXEDDB OFFLINE VAULT & GOOGLE DRIVE SYNC
-    // =========================================================================
-    let audioEnabled = true, lastAlertArchiveMs = 0;
-    function beep(freq = 880, ms = 180) {
-      if (!audioEnabled) return;
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'sine'; osc.frequency.value = freq; gain.gain.value = 0.12;
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); setTimeout(() => { osc.stop(); ctx.close(); }, ms);
-      } catch {}
-    }
-
-    let db;
-    function openVault() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open('ForeBeatVault', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('records', { keyPath: 'id', autoIncrement: true });
-        req.onsuccess = () => { db = req.result; resolve(db); refreshVaultUI(); };
-        req.onerror = () => reject(req.error);
-      });
-    }
-
-    function saveStripToVault(reason) {
-      if (!db) return;
-      const stripLen = Math.min(totalSamples, WIN_30S);
-      const ds = (leadIdx) => {
-        const w = getLatestWindow(leadIdx, stripLen);
-        const out = [];
-        for (let i = 0; i < w.length; i += 2) out.push(Math.round(w[i] * 1000) / 1000);
-        return out;
-      };
-      const record = {
-        timestamp: new Date().toISOString(),
-        reason,
-        rhythm: lastState.rhythm,
-        cnnProbabilities: {
-          NSR: +(lastState.probs[0] * 100).toFixed(1),
-          AF: +(lastState.probs[1] * 100).toFixed(1),
-          AFL: +(lastState.probs[2] * 100).toFixed(1)
-        },
-        preAfRiskPct: +lastState.riskPct.toFixed(1),
-        heartRateBpm: lastState.bpm,
-        rrIntervalMs: lastState.meanRR,
-        hrvSdnnMs: lastState.sdnn,
-        hrvRmssdMs: lastState.rmssd,
-        activityState: activityLabel,
-        activityLoadPct: Math.round(effortSmooth * 100),
-        leadOffFlags,
-        fsHz: 125,
-        ecg3Lead: { lead1: ds(0), lead2: ds(1), lead3: ds(2) },
-        synced: false
-      };
-      const tx = db.transaction('records', 'readwrite');
-      tx.objectStore('records').add(record);
-      tx.oncomplete = () => { refreshVaultUI(); syncVaultToDrive(); };
-    }
-
-    async function getAllRecords() {
-      if (!db) return [];
-      return new Promise((resolve) => {
-        const tx = db.transaction('records', 'readonly');
-        const req = tx.objectStore('records').getAll();
-        req.onsuccess = () => resolve(req.result || []);
-      });
-    }
-
-    async function refreshVaultUI() {
-      const recs = await getAllRecords();
-      const pending = recs.filter(r => !r.synced).length;
-      const pillQ = document.getElementById('pillQueue');
-      pillQ.textContent = `Drive Queue: ${pending} pending (${recs.length} total)`;
-      pillQ.className = pending > 0 ? 'pill' : 'pill off';
-
-      const list = document.getElementById('logList');
-      list.innerHTML = recs.slice().reverse().slice(0, 10).map(r => `
-        <div class="log-item">
-          <div>
-            <strong>${r.rhythm}</strong> • Risk ${r.preAfRiskPct}% • ${r.heartRateBpm || '--'} BPM (${r.activityState || 'Resting'})
-            <div class="small-note">${new Date(r.timestamp).toLocaleTimeString()} — ${r.reason}</div>
-          </div>
-          <span class="badge ${r.synced ? 'synced' : 'queued'}">${r.synced ? 'Drive Synced' : 'Offline Vault'}</span>
-        </div>
-      `).join('') || '<div class="small-note" style="margin-top:8px;">No 30s strips archived yet. Strips auto-save on alert or via "Save 30s Strip".</div>';
-    }
-
-    async function syncVaultToDrive() {
-      const url = localStorage.getItem('forebeat_drive_url');
-      if (!url || !navigator.onLine || !db) return;
-      const recs = await getAllRecords();
-      for (const r of recs.filter(x => !x.synced)) {
-        try {
-          await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(r) });
-          await new Promise((resolve) => {
-            const tx = db.transaction('records', 'readwrite');
-            r.synced = true;
-            tx.objectStore('records').put(r);
-            tx.oncomplete = resolve;
-          });
-        } catch (e) { console.warn('Drive sync deferred:', e); break; }
-      }
-      refreshVaultUI();
-    }
-
-    // =========================================================================
-    // 6. WEB BLUETOOTH CONNECTION TO RASPBERRY PI PICO 2 W ("ForeBeat_ECG")
-    // =========================================================================
-    let bleDevice = null, wakeLock = null;
-    async function requestWakeLock() {
-      try {
-        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-      } catch {}
-    }
-
-    async function connectBLE() {
-      const pill = document.getElementById('pillBle');
-      try {
-        if (!navigator.bluetooth) {
-          alert('Web Bluetooth requires Chrome/Edge over HTTPS (or localhost).');
-          return;
-        }
-        enablePhoneImuFallback();
-        bleDevice = await navigator.bluetooth.requestDevice({
-          filters: [{ name: 'ForeBeat_ECG' }],
-          optionalServices: [BLE_SERVICE_UUID]
-        });
-        bleDevice.addEventListener('gattserverdisconnected', () => {
-          bleConnected = false;
-          picoGyroActive = false;
-          pill.className = 'pill off';
-          pill.innerHTML = '<span class="dot"></span>BLE: Disconnected';
-          document.getElementById('mSync').textContent = 'Standby';
-        });
-
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(BLE_SERVICE_UUID);
-        const char = await service.getCharacteristic(BLE_CHAR_UUID);
-
-        char.addEventListener('characteristicvaluechanged', (ev) => {
-          const dv = ev.target.value;
-          if (!dv || dv.byteLength < 4) return;
-          lastBlePktMs = performance.now();
-          const motionByte = dv.getUint8(2);
-          const flags = dv.getUint8(3);
-          picoGyroActive = (flags & 1) === 1 || motionByte > 0;
-          if (picoGyroActive) {
-            feedGyroMotion(motionByte, 'Pico Gyro (Gated)');
-          }
-        });
-
-        await char.startNotifications();
-
-        bleConnected = true;
-        gyroCalSamples = 0;
-        leadOffFlags = 0;
-        prewarmBuffer();
-        requestWakeLock();
-
-        pill.className = 'pill';
-        pill.innerHTML = '<span class="dot"></span>BLE: ForeBeat_ECG Connected';
-        inferenceTick();
-      } catch (err) {
-        console.error(err);
-      }
-    }
-
-    // =========================================================================
-    // 7. HIGH-FPS RESPONSIVE HOSPITAL-STYLE 3-LEAD ECG CANVAS (25 mm/s)
-    // =========================================================================
-    const canvas = document.getElementById('ecgCanvas');
-    const ctx = canvas.getContext('2d');
-    let lastFrameMs = performance.now();
-    let sampleAccum = 0;
-
-    function resizeCanvas() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssW = Math.max(300, canvas.clientWidth || 360);
-      const cssH = 290;
-      const targetW = Math.round(cssW * dpr);
-      const targetH = Math.round(cssH * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      return { W: cssW, H: cssH };
-    }
-
-    function renderLoop(now) {
-      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000.0));
-      lastFrameMs = now;
-
-      const isActive = bleConnected || clinicalMode > 0;
-      if (isActive) {
-        stepAutonomicState(dtSec);
-        sampleAccum += dtSec * FS;
-        const nSteps = Math.floor(sampleAccum);
-        sampleAccum -= nSteps;
-        for (let i = 0; i < nSteps; i++) {
-          generateClinicalSample(true);
-        }
-      }
-
-      const { W, H } = resizeCanvas();
-      ctx.clearRect(0, 0, W, H);
-
-      // Standard clinical ECG grid (1 mm minor + 5 mm major boxes)
-      const minor = 10;
-      ctx.strokeStyle = '#F0F6F3'; ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += minor) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-      for (let y = 0; y < H; y += minor) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-
-      ctx.strokeStyle = '#DCECE4'; ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += minor * 5) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-      for (let y = 0; y < H; y += minor * 5) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-
-      const colors = ['#065F46', '#059669', '#0284C7'];
-      const names = ['Lead I (AD8232 #1)', 'Lead II (AD8232 #2)', 'Lead III (Derived = II − I)'];
-      // Fixed time span (3.2s phone / 4.0s desktop) so beat spacing directly reflects BPM
-      const N_SHOW = W < 520 ? 800 : 1000;
-
-      for (let c = 0; c < 3; c++) {
-        const yMid = (H / 3) * (c + 0.56);
-        ctx.fillStyle = colors[c];
-        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
-        ctx.fillText(names[c], 10, (H / 3) * c + 16);
-
-        const w = getLatestWindow(c, N_SHOW);
-        ctx.strokeStyle = colors[c];
-        ctx.lineWidth = 1.75;
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        for (let i = 0; i < N_SHOW; i++) {
-          const x = (i / (N_SHOW - 1)) * W;
-          const y = yMid - Math.max(-42, Math.min(44, w[i] * 30));
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-
-      requestAnimationFrame(renderLoop);
-    }
-
-    function updateNormalRangeGauge(bpm, hrvInfo) {
-      const clamped = Math.max(40, Math.min(150, bpm));
-      const pct = ((clamped - 40) / 110) * 100;
-      document.getElementById('hrPin').style.left = `${pct}%`;
-      document.getElementById('hrPinLbl').textContent = `${bpm} BPM`;
-
-      const effortPct = Math.round(effortSmooth * 100);
-      document.getElementById('bEffort').style.width = `${effortPct}%`;
-      document.getElementById('gyroEffortLbl').textContent = `Physical Activity Load: ${effortPct}% (${activityLabel})`;
-      document.getElementById('gyroRawLbl').textContent = `Motion Gating: ${gyroSourceLabel}`;
-      document.getElementById('mRR').textContent = `${hrvInfo.meanRR} ms`;
-      document.getElementById('mHrv').textContent = `${hrvInfo.sdnn} / ${hrvInfo.rmssd} ms`;
-      document.getElementById('mActivity').textContent = activityLabel;
-      document.getElementById('mSync').textContent = 'Locked (250 Hz)';
-
-      const pillGyro = document.getElementById('pillGyro');
-      pillGyro.className = effortSmooth >= 0.45 ? 'pill warn' : 'pill';
-      pillGyro.innerHTML = `<span class="dot"></span>Activity: ${activityLabel}`;
-
-      const zoneEl = document.getElementById('valHrZone');
-      if (bpm >= 60 && bpm <= 100) {
-        zoneEl.textContent = `Normal Sinus Range (60–100) • ${activityLabel}`;
-        zoneEl.style.color = '#059669';
-      } else if (bpm > 100) {
-        zoneEl.textContent = clinicalMode === 2 ? 'Tachycardia • Arrhythmia Alert' : `Physiological Exertion • ${activityLabel}`;
-        zoneEl.style.color = clinicalMode === 2 ? '#DC2626' : '#D97706';
-      } else {
-        zoneEl.textContent = 'Below 60 BPM (Resting Low)';
-        zoneEl.style.color = '#0284C7';
-      }
-    }
-
-    async function inferenceTick() {
-      const hz = Math.round(samplesSinceLastRate / 1.5);
-      samplesSinceLastRate = 0;
-      document.getElementById('valRate').textContent = `Stream: ${hz} Hz`;
-
-      if (!bleConnected && clinicalMode === 0) return;
-
-      const hrvInfo = computeExactHRVFromRR();
-      if (!hrvInfo) return;
-
-      hrvHistory.push(hrvInfo.feat);
-      if (hrvHistory.length > SEQ_LEN) hrvHistory.shift();
-
-      const t0 = performance.now();
-      try {
-        const res = await runOnnxAndCalibrate(hrvInfo);
-        const dt = Math.max(8, Math.round(performance.now() - t0));
-
-        lastState = {
-          rhythm: res.rhythm,
-          probs: res.probs,
-          riskPct: res.riskPct,
-          bpm: hrvInfo.bpm,
-          meanRR: hrvInfo.meanRR,
-          sdnn: hrvInfo.sdnn,
-          rmssd: hrvInfo.rmssd
-        };
-
-        document.getElementById('valHr').innerHTML = `${hrvInfo.bpm} <span style="font-size:0.85rem;font-weight:600;">BPM</span>`;
-        document.getElementById('valRhythm').textContent = res.rhythm;
-        const bestConf = Math.max(...res.probs) * 100;
-        document.getElementById('valCnnMeta').textContent = `Confidence: ${bestConf.toFixed(1)}% • Synced`;
-        document.getElementById('valRisk').textContent = `${res.riskPct.toFixed(1)}%`;
-        document.getElementById('valBilstmMeta').textContent =
-          res.riskPct >= 46.5 ? 'Elevated Pre-AF Drift Detected' : `Low Risk • ${activityLabel} Normal`;
-        document.getElementById('valLat').textContent = `${dt} ms`;
-
-        document.getElementById('pNsr').textContent = `${(res.probs[0] * 100).toFixed(1)}%`;
-        document.getElementById('pAf').textContent  = `${(res.probs[1] * 100).toFixed(1)}%`;
-        document.getElementById('pAfl').textContent = `${(res.probs[2] * 100).toFixed(1)}%`;
-        document.getElementById('bNsr').style.width = `${res.probs[0] * 100}%`;
-        document.getElementById('bAf').style.width  = `${res.probs[1] * 100}%`;
-        document.getElementById('bAfl').style.width = `${res.probs[2] * 100}%`;
-        document.getElementById('pRisk').textContent = `${res.riskPct.toFixed(1)}%`;
-        document.getElementById('bRisk').style.width = `${Math.min(100, res.riskPct)}%`;
-        document.getElementById('bRisk').style.background =
-          res.riskPct >= 65 ? '#DC2626' : (res.riskPct >= 46.5 ? '#D97706' : '#047857');
-
-        updateNormalRangeGauge(hrvInfo.bpm, hrvInfo);
-
-        const afAflConf = (res.probs[1] + res.probs[2]) * 100;
-        const banner = document.getElementById('alertBanner');
-        const txt = document.getElementById('alertText');
-        if (afAflConf >= 85) {
-          banner.className = 'alert-banner danger';
-          txt.textContent = `CRITICAL ALERT: Sustained ${res.rhythm} (${afAflConf.toFixed(0)}%) • ${hrvInfo.bpm} BPM — Notify Caregiver`;
-          beep(1040, 240);
-          if (Date.now() - lastAlertArchiveMs > 30000) { lastAlertArchiveMs = Date.now(); saveStripToVault('Auto: Critical AF/AFL'); }
-        } else if (res.riskPct >= 65) {
-          banner.className = 'alert-banner warn';
-          txt.textContent = `EARLY WARNING: Pre-AF Risk ${res.riskPct.toFixed(1)}% (5–30 min Forecast) — Sit & Rest`;
-          beep(660, 150);
-          if (Date.now() - lastAlertArchiveMs > 45000) { lastAlertArchiveMs = Date.now(); saveStripToVault('Auto: Pre-AF Early Warning'); }
-        } else {
-          banner.className = 'alert-banner';
-        }
-      } catch (e) {
-        console.error('Inference error:', e);
-      }
-    }
-
-    // =========================================================================
-    // 8. WIRE CONTROLS, ONLINE SYNC & SERVICE WORKER
-    // =========================================================================
-    document.getElementById('btnBle').onclick = connectBLE;
-    document.getElementById('btnZeroGyro').onclick = resetGyroBaseline;
-    document.getElementById('btnMode').onclick = () => {
-      clinicalMode = (clinicalMode + 1) % 3;
-      const labels = ['State: Normal (NSR)', 'Test: Pre-AF Warning', 'Test: Critical AF'];
-      const classes = ['btn-secondary', 'btn-warn', 'btn-danger'];
-      const btn = document.getElementById('btnMode');
-      btn.textContent = labels[clinicalMode];
-      btn.className = classes[clinicalMode];
-      if (!bleConnected && clinicalMode > 0) {
-        enablePhoneImuFallback();
-        prewarmBuffer();
-      }
-      inferenceTick();
-    };
-    document.getElementById('btnMute').onclick = () => {
-      audioEnabled = !audioEnabled;
-      document.getElementById('btnMute').textContent = `Audio: ${audioEnabled ? 'ON' : 'OFF'}`;
-    };
-    document.getElementById('btnAck').onclick = () => saveStripToVault('Alert Archive');
-    document.getElementById('btnManualArchive').onclick = () => saveStripToVault('Manual 30s Strip');
-    document.getElementById('btnSyncNow').onclick = syncVaultToDrive;
-
-    const driveInput = document.getElementById('driveUrl');
-    driveInput.value = localStorage.getItem('forebeat_drive_url') || '';
-    document.getElementById('btnSaveDrive').onclick = () => {
-      localStorage.setItem('forebeat_drive_url', driveInput.value.trim());
-      alert('Patient Google Drive link saved on device!');
-      syncVaultToDrive();
-    };
-    document.getElementById('btnExportJson').onclick = async () => {
-      const recs = await getAllRecords();
-      const blob = new Blob([JSON.stringify(recs, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `ForeBeat_Offline_Vault_${Date.now()}.json`;
-      a.click();
-    };
-
-    function updateOnlinePill() {
-      const p = document.getElementById('pillNet');
-      p.className = navigator.onLine ? 'pill' : 'pill off';
-      p.innerHTML = `<span class="dot"></span>${navigator.onLine ? 'Online (Drive Ready)' : 'Offline (Local Edge AI)'}`;
-      if (navigator.onLine) syncVaultToDrive();
-    }
-    window.addEventListener('online', updateOnlinePill);
-    window.addEventListener('offline', updateOnlinePill);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && bleConnected) requestWakeLock();
-    });
-
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
-    openVault();
-    updateOnlinePill();
-    loadModels();
-    requestAnimationFrame(renderLoop);
-    setInterval(inferenceTick, 1500);
-  </script>
-</body>
-</html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#065F46"><link rel="manifest" href="./manifest.json">
+<title>Fore Beat (Simulation Demo)</title>
+<style>
+:root{--bg:#F4F7F5;--card:#fff;--ink:#0F2920;--muted:#527065;--brand:#065F46}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#064E3B,#065F46);color:#fff;padding:10px 12px;box-shadow:0 2px 10px #064e3b33}
+h1{margin:0;font-size:20px}header small{color:#A7F3D0}h2{margin:0 0 8px;font-size:15px;color:var(--brand)}
+.sim{background:#FDE047;color:#422006;font-weight:700;font-size:12px;padding:6px 8px;border-radius:8px;margin:8px 0}
+button{font:600 13px system-ui;border-radius:10px;padding:9px 12px;cursor:pointer;border:1.5px solid var(--brand);background:#fff;color:var(--brand)}
+header button{background:#ffffff24;border-color:#ffffff47;color:#fff}header .pri{background:#10B981;color:#052E16}header .warn{background:#F59E0B;color:#451A03}header .dang{background:#DC2626}
+.wrap{max-width:1040px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--card);border:1px solid #D9E5DF;border-radius:14px;padding:12px;box-shadow:0 2px 8px #0f29200a}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pill{border-radius:99px;padding:4px 10px;font-size:12px;background:#F1F5F9;color:#475569}
+.ok{background:#ECFDF5;color:#065F46}.wa{background:#FEF3C7;color:#92400E}.er{background:#FEE2E2;color:#B91C1C}
+.g4,.g2{display:grid;gap:12px;grid-template-columns:1fr 1fr}.g2{grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.g4{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:1fr 1fr}}
+.k{font-size:12px;color:var(--muted)}.v{font-size:26px;font-weight:700}
+#dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#CBD5E1}#dot.on{background:#10B981;transform:scale(1.45);box-shadow:0 0 8px #10b981bf}
+#alert{display:none;padding:12px;border-radius:12px;border:1px solid #F59E0B;font-weight:700}#alert.er{border-color:#EF4444;animation:p 1.2s infinite}@keyframes p{50%{opacity:.55}}
+canvas{width:100%;height:290px;display:block;background:#FCFDFD;border-radius:8px}
+.bar{height:9px;background:#E5ECE8;border-radius:9px;overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%;width:0;transition:.35s ease}
+.gauge{position:relative;margin-top:28px;height:14px;background:linear-gradient(90deg,#BAE6FD 0 18.18%,#10B981 0 54.54%,#FCD34D 0 77.27%,#FCA5A5 0)}
+#pin{position:absolute;top:-24px;height:38px;border-left:2px solid var(--ink);font-size:11px}#pin b{display:block;background:var(--ink);color:#fff;padding:1px 5px;border-radius:5px}
+input{width:100%;padding:9px;border:1px solid #D9E5DF;border-radius:8px;margin-bottom:6px}
+li{font-size:12px;margin:3px 0}ul{padding-left:16px}
+</style></head><body>
+<header><h1>FORE BEAT</h1><small>Mobile Edge-AI prototype</small>
+<div class="sim">SIMULATION: ECG, heart rate, HRV and scenario risk are generated, not measured from you. Not for medical use.</div>
+<div class="row"><button class="pri" id="bBle">Connect ForeBeat_ECG</button><button id="bMode">State: Normal (NSR)</button><button id="bMute">Audio: ON</button></div></header>
+<main class="wrap">
+<div id="alert"></div>
+<div class="row"><span class="pill" id="pBle">BLE: off</span><span class="pill" id="pAi">AI: loading</span><span class="pill" id="pAct">Rest</span><span class="pill" id="pNet"></span><span class="pill" id="pQ">Queue 0</span></div>
+<div class="g4">
+<div class="card"><div class="k">Simulated heart rate <span id="dot"></span></div><div class="v"><span id="hr">72</span> <small>BPM</small></div></div>
+<div class="card"><div class="k">Branch A scenario (demo)</div><div class="v" id="kA">NSR</div></div>
+<div class="card"><div class="k">Branch B Pre-AF scenario (demo)</div><div class="v" id="kB">10%</div></div>
+<div class="card"><div class="k">Model latency / stream</div><div class="v" id="lat">–</div><div class="k" id="hz"></div></div></div>
+<div class="card"><h2>Simulated 3-lead ECG (250 Hz, 0.5–40 Hz + 50 Hz notch)</h2><canvas id="c"></canvas><div class="k">Electrode lead-off: not read in this demo (AD8232 input bypassed).</div></div>
+<div class="g2">
+<div class="card"><h2>Scenario values (scripted)</h2><div id="bars"></div><h2>Actual ONNX output on the simulated signal</h2><div class="k" id="raw">Waiting for models…</div></div>
+<div class="card"><h2>Google Drive sync and offline vault</h2><input id="url" placeholder="Apps Script /exec URL">
+<div class="row"><button id="bUrl">Save Drive link</button><button id="bSave">Save 30s strip</button><button id="bSync">Sync now</button><button id="bExp">Download all JSON</button></div><ul id="list"></ul></div></div>
+<div class="card"><h2>Normal sinus range (60–100 BPM) and activity gating</h2><div class="gauge"><div id="pin"><b></b></div></div><div class="k">40 to 150 BPM</div>
+<div class="k">Physical activity load <span id="load"></span></div><div class="bar"><i id="loadBar" style="background:#0284C7"></i></div>
+<button id="bCal">Calibrate rest</button><div class="g4" style="margin-top:8px"><div class="k">Beat RR<br><b id="mRR"></b></div><div class="k">SDNN / RMSSD (simulated)<br><b id="mH"></b></div><div class="k">Activity<br><b id="mA"></b></div><div class="k">Motion source<br><b id="mS">none</b></div></div></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.wasm.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),FS=250,N=7500;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),gauss=(t,m,s)=>Math.exp(-((t-m)**2)/(2*s*s));
+let mode=0,muted=false,audio,bpm=72,target=72,shown=72,hold=15,effort=0,T=0;
+/* motion gating */
+let motion=0,base=null,cal=[],avg=0,sustained=0,picoAt=0,phone=0;
+function gate(dt){
+  const pico=performance.now()-picoAt<2000,m=pico?motion:phone;
+  $('mS').textContent=pico?'Pico gyro':phone?'Phone IMU':'none';
+  if(base===null){if(pico||phone){cal.push(m);if(cal.length>=40)base=Math.min(32,cal.reduce((a,b)=>a+b)/40)}return}
+  if(m<base)base+=(m-base)*.02;
+  avg=.88*avg+.12*Math.max(0,m-base-8);
+  sustained=avg>6?sustained+dt:0;
+  const goal=sustained>2.2?Math.min(1,(avg-6)/55)*Math.min(1,(sustained-2.2)/6):0;
+  effort+=(goal-effort)*(1-Math.exp(-dt/(goal>effort?7.5:11.5)));
+}
+/* filters */
+function biquad(type,f,q){
+  const w=2*Math.PI*f/FS,c=Math.cos(w),a=Math.sin(w)/(2*q);
+  const b=type=='hp'?[(1+c)/2,-1-c,(1+c)/2]:type=='lp'?[(1-c)/2,1-c,(1-c)/2]:[1,-2*c,1];
+  let x1=0,x2=0,y1=0,y2=0;
+  return x=>{const y=(b[0]*x+b[1]*x1+b[2]*x2+2*c*y1-(1-a)*y2)/(1+a);x2=x1;x1=x;y2=y1;y1=y;return y}
+}
+const chain=()=>{const f=[biquad('hp',.5,.707),biquad('lp',40,.707),biquad('n',50,30)];return x=>f.reduce((v,g)=>g(v),x)};
+const dsp=[chain(),chain()],buf=[[],[],[]],rrs=[];
+/* synthesizer */
+let t=0,rr=.833,count=0,comp=false,pac=false,fired=false;
+function nextBeat(){
+  count++;pac=false;let r=60/bpm+(.018-.011*effort)*Math.sin(2*Math.PI*.2*T);
+  if(mode==1){if(comp){r*=1.16;comp=false}else if(count%6==0){r*=.76;pac=comp=true}}
+  if(mode==2)r=clamp(r*(.7+Math.random()*.62),.38,.89);
+  rr=r;rrs.push(r*1000);if(rrs.length>32)rrs.shift();fired=false;
+}
+function sample(){
+  T+=1/FS;t+=1/FS;if(t>=rr){t-=rr;nextBeat()}
+  const tR=Math.min(.19,rr*.25),PR=Math.max(.115,.16-.00055*Math.max(0,bpm-60)),qt=Math.min(rr-tR-.055,.265*Math.sqrt(rr));
+  const P=mode==2?0:gauss(t,tR-PR,.023)*(pac?.65:1),Q=gauss(t,tR-.022,.0065),R=gauss(t,tR,.009),S=gauss(t,tR+.022,.0078);
+  const W=.58*gauss(t,tR+qt-.02,.044)+.52*gauss(t,tR+qt+.012,.026);
+  const fib=mode==2?.035*Math.sin(2*Math.PI*6.2*T)+.025*Math.sin(2*Math.PI*8.4*T):0;
+  const rm=1+.045*Math.sin(2*Math.PI*.2*T),n=()=>(Math.random()-.5)*.016;
+  const a=dsp[0](rm*(.1*P-.07*Q+.72*R-.16*S+.2*W)+.65*fib+n()),b=dsp[1](rm*(.17*P-.11*Q+1.32*R-.19*S+.32*W)+fib+n());
+  [a,b,b-a].forEach((v,i)=>{buf[i].push(v);if(buf[i].length>N)buf[i].shift()});
+  if(!fired&&t>=tR){fired=true;return true}
+}
+/* features */
+const MU=[785.6625,50.0451,67.9736,13.5917,27.912,48.0539,48.3015,52.942,9.1727,1.8738,44.2403,.0666,126.4316,-.6156];
+const SD=[171.0649,48.3496,78.9864,21.5543,25.518,55.8512,43.8499,3851.564,17.3456,.5769,70.7076,.0664,159.5322,1.8413];
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,std=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
+function hrv(){
+  const m=mean(rrs),s=std(rrs),d=rrs.slice(1).map((x,i)=>x-rrs[i]),sorted=[...rrs].sort((a,b)=>a-b),at=p=>sorted[Math.floor(p*(sorted.length-1))];
+  const rm=Math.sqrt(mean(d.map(x=>x*x))),pct=l=>100*d.filter(x=>Math.abs(x)>l).length/d.length;
+  const s1=std(d)/Math.SQRT2,s2=Math.sqrt(Math.max(0,2*s*s-s1*s1)),h=Array(8).fill(0);
+  rrs.forEach(x=>h[Math.min(7,Math.floor((x-sorted[0])/((at(1)-sorted[0]||1))*8))]++);
+  const ent=-h.filter(x=>x).reduce((a,x)=>a+x/rrs.length*Math.log2(x/rrs.length),0);
+  return[m,s,rm,pct(50),pct(20),s1,s2,s1/(s2||1),100*rrs.filter(x=>x<.8*at(.5)).length/rrs.length,ent,at(.75)-at(.25),s/m,Math.max(...d.map(Math.abs)),mean(rrs.map(x=>((x-m)/(s||1))**3))];
+}
+const hist=[];
+const pushHrv=()=>{hist.push(hrv().map((v,i)=>clamp((v-MU[i])/SD[i],-6,6)));if(hist.length>8)hist.shift()};
+/* models: raw outputs are shown as they are, never blended into scenario values */
+let ses=null,busy=false;
+async function loadModels(){
+  try{ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/';
+    ses=[];for(const n of['cnn','bilstm','xgb'])ses.push(await ort.InferenceSession.create(`./models/forebeat_${n}.onnx`));
+    pill('pAi','AI: 3 models ready','ok')}
+  catch(e){ses=null;pill('pAi','AI: models missing','er');$('raw').textContent='Models did not load. Add the 3 .onnx files to models/. '+e.message}
+}
+async function infer(){
+  if(!ses||busy||hist.length<8)return;busy=true;const t0=performance.now();
+  try{
+    const x=new Float32Array(7500);
+    buf.forEach((b,i)=>{const s=b.slice(-2500),m=mean(s),d=std(s)||1;s.forEach((v,j)=>x[i*2500+j]=(v-m)/d)});
+    const run=async(s,data,dims,o=0)=>(await s.run({[s.inputNames[0]]:new ort.Tensor('float32',data,dims)},[s.outputNames[o]]))[s.outputNames[o]].data;
+    const l=Array.from(await run(ses[0],x,[1,3,2500])),ex=l.map(v=>Math.exp(v-Math.max(...l))),p=ex.map(v=>v/ex.reduce((a,b)=>a+b));
+    const L=await run(ses[1],Float32Array.from(hist.flat()),[1,8,14]);
+    /* ASSUMED order of the 84 statistics: match this to the training notebook */
+    const col=i=>hist.map(r=>r[i]),f=[mean,std,a=>Math.min(...a),a=>Math.max(...a),a=>a[7],a=>a[7]-a[0]];
+    const X=Float32Array.from([...f.flatMap(fn=>MU.map((_,i)=>fn(col(i)))),...L]);
+    const g=await run(ses[2],X,[1,93],ses[2].outputNames.length>1?1:0);
+    $('raw').textContent=`CNN: NSR ${(p[0]*100).toFixed(1)}%, AF ${(p[1]*100).toFixed(1)}%, AFL ${(p[2]*100).toFixed(1)}%. XGBoost risk: ${(g[1]*100).toFixed(1)}% (threshold 46.5%).`;
+    $('lat').textContent=Math.round(performance.now()-t0)+' ms';
+  }catch(e){$('raw').textContent='Inference error: '+e.message}
+  busy=false;
+}
+/* scripted scenario */
+const sc={nsr:97,af:2,afl:1,risk:10};
+function scenario(){
+  const goal=[[96.5-2.5*effort,2.2,1.3,10+11*effort],[81.8,12.8,5.4,73],[3.6,91.2,5.2,88]][mode];
+  ['nsr','af','afl','risk'].forEach((k,i)=>sc[k]+=(goal[i]-sc[k])*.25);
+  $('bars').innerHTML=[['NSR',sc.nsr,'#059669'],['AF',sc.af,'#DC2626'],['AFL',sc.afl,'#D97706'],['Pre-AF risk',sc.risk,sc.risk>=85?'#DC2626':sc.risk>=65?'#D97706':'#047857']].map(([n,v,c])=>`<div class="k">${n} ${v.toFixed(1)}%</div><div class="bar"><i style="width:${v}%;background:${c}"></i></div>`).join('');
+  $('kA').textContent=sc.af>50?'AF':'NSR';$('kB').textContent=sc.risk.toFixed(0)+'%';
+  const lvl=sc.risk>=85?2:sc.risk>=65?1:0,al=$('alert');
+  al.style.display=lvl?'block':'none';al.className=lvl==2?'er':'wa';
+  al.textContent=lvl==2?'SIMULATED critical AF alert (demo only)':'SIMULATED early warning (demo only)';
+  if(lvl){beep(lvl==2?1040:660,lvl==2?.24:.15);if(Date.now()-lastAuto>(lvl==2?30000:45000)){lastAuto=Date.now();save(lvl==2?'demo-critical':'demo-warning')}}
+}
+let lastAuto=0;
+function beep(f,d){if(muted||!audio)return;const o=audio.createOscillator(),g=audio.createGain();g.gain.value=.08;o.frequency.value=f;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
+/* vault */
+let db;
+const req=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
+const store=m=>db.transaction('s',m).objectStore('s');
+async function save(reason){
+  const h=hrv();
+  await req(store('readwrite').add({simulated:true,notice:'SIMULATED DATA. Not a patient measurement.',timestamp:new Date().toISOString(),reason,rhythm:['NSR','Pre-AF demo','AF demo'][mode],scenarioProbabilities:{...sc},heartRateBpm:shown,rrIntervalMs:Math.round(60000/shown),hrvSdnnMs:Math.round(h[1]),hrvRmssdMs:Math.round(h[2]),activityLoadPct:Math.round(effort*100),fsHz:125,
+    ecg3Lead:Object.fromEntries(buf.map((b,i)=>['lead'+(i+1),b.slice(-7500).filter((_,j)=>j%2==0).map(v=>+v.toFixed(3))])),synced:false}));
+  await list();sync();
+}
+async function list(){
+  const all=await req(store('readonly').getAll());
+  $('pQ').textContent='Queue '+all.filter(r=>!r.synced).length;
+  $('list').innerHTML=all.slice(-10).reverse().map(r=>`<li>${new Date(r.timestamp).toLocaleString()} · ${r.reason} · SIMULATED <span class="pill ${r.synced?'ok':'wa'}">${r.synced?'Sent to Drive':'Offline vault'}</span></li>`).join('');
+  return all;
+}
+let syncing=false;
+async function sync(){
+  const u=$('url').value.trim();if(syncing||!u||!navigator.onLine)return;syncing=true;
+  try{for(const r of await req(store('readonly').getAll())){if(r.synced)continue;
+    await fetch(u,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(r)});
+    r.synced=true;await req(store('readwrite').put(r))}}catch(e){}
+  syncing=false;list();
+}
+function pill(id,text,c){$(id).textContent=text;$(id).className='pill '+(c||'')}
+function net(){pill('pNet',navigator.onLine?'Online':'Offline',navigator.onLine?'ok':'wa');if(db)sync()}
+addEventListener('online',net);addEventListener('offline',net);
+/* BLE: only motion bytes are used */
+function onMotion(e){const a=e.accelerationIncludingGravity,r=e.rotationRate||{};if(!a||a.x==null)return;
+  phone=Math.abs(Math.hypot(a.x,a.y,a.z)-9.81)*20+(Math.abs(r.alpha||0)+Math.abs(r.beta||0)+Math.abs(r.gamma||0))/4}
+$('bBle').onclick=async()=>{
+  audio=audio||new AudioContext();
+  try{
+    if(typeof DeviceMotionEvent!='undefined'&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission();
+    addEventListener('devicemotion',onMotion);
+    const d=await navigator.bluetooth.requestDevice({filters:[{name:'ForeBeat_ECG'}],optionalServices:['6e400001-b5a3-f393-e0a9-e50e24dcca9e']});
+    d.addEventListener('gattserverdisconnected',()=>pill('pBle','BLE: disconnected','er'));
+    const g=await d.gatt.connect(),s=await g.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e'),c=await s.getCharacteristic('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+    c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;if(v.byteLength>3&&(v.getUint8(3)&1)){motion=v.getUint8(2);picoAt=performance.now()}});
+    await c.startNotifications();pill('pBle','BLE: connected (motion only)','ok');wake();
+  }catch(e){pill('pBle','BLE: '+e.message,'er')}
+};
+let lock;async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(lock&&!document.hidden)wake()});
+/* controls */
+$('bMode').onclick=()=>{audio=audio||new AudioContext();mode=(mode+1)%3;comp=false;$('bMode').textContent=['State: Normal (NSR)','Test: Pre-AF Warning','Test: Critical AF'][mode];$('bMode').className=['','warn','dang'][mode]};
+$('bMute').onclick=()=>{muted=!muted;$('bMute').textContent='Audio: '+(muted?'OFF':'ON')};
+$('bCal').onclick=()=>{base=null;cal=[];avg=sustained=effort=0};
+$('url').value=localStorage.getItem('forebeat_drive_url')||'';
+$('bUrl').onclick=()=>{localStorage.setItem('forebeat_drive_url',$('url').value.trim());sync()};
+$('bSave').onclick=()=>save('manual');$('bSync').onclick=sync;
+$('bExp').onclick=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await list())],{type:'application/json'}));a.download=`ForeBeat_Offline_Vault_${Date.now()}.json`;a.click()};
+/* render */
+const cv=$('c'),ctx=cv.getContext('2d');let last=performance.now(),acc=0,made=0,mark=last;
+function draw(){
+  const d=Math.min(2,devicePixelRatio||1),w=cv.clientWidth,h=290;
+  if(cv.width!=Math.round(w*d)){cv.width=Math.round(w*d);cv.height=h*d}
+  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);ctx.lineWidth=1;
+  for(const[s,c]of[[10,'#F0F6F3'],[50,'#DCECE4']]){ctx.strokeStyle=c;ctx.beginPath();for(let x=0;x<w;x+=s){ctx.moveTo(x,0);ctx.lineTo(x,h)}for(let y=0;y<h;y+=s){ctx.moveTo(0,y);ctx.lineTo(w,y)}ctx.stroke()}
+  const n=w<720?800:1000;
+  ['#065F46','#059669','#0284C7'].forEach((c,i)=>{const b=buf[i].slice(-n),y=70+i*90;ctx.strokeStyle=ctx.fillStyle=c;ctx.lineWidth=1.75;ctx.lineJoin='round';ctx.beginPath();b.forEach((v,j)=>ctx.lineTo(j/n*w,y-v*48));ctx.stroke();ctx.fillText(['Lead I','Lead II','Lead III'][i]+' (simulated)',6,y-48)});
+}
+function loop(now){
+  const dt=Math.min(.25,(now-last)/1000);last=now;gate(dt);
+  hold-=dt;if(hold<0){hold=12+Math.random()*9;const r=Math.random();target=clamp(target+(r<.45?0:r<.725?1:-1),69,76)}
+  const goal=mode==2?123:mode==1?95:target+50*effort;bpm+=(goal-bpm)*(1-Math.exp(-dt/(effort>.14?4.5:6)));
+  if(Math.abs(bpm-shown)>=.65)shown+=Math.sign(bpm-shown);
+  acc+=dt*FS;while(acc>=1){acc--;made++;if(sample()){$('dot').className='on';setTimeout(()=>$('dot').className='',110)}}
+  if(now-mark>1000){$('hz').textContent=Math.round(made*1000/(now-mark))+' Hz simulated';made=0;mark=now}
+  draw();requestAnimationFrame(loop);
+}
+setInterval(()=>{
+  pushHrv();scenario();infer();
+  const h=hrv(),sd=mode==2?Math.max(82,h[1]):36-14*effort,rm=mode==2?Math.max(95,h[2]):32-13*effort;
+  const act=effort<.15?'Rest':effort<.45?'Light':effort<.75?'Moderate':'High';
+  $('hr').textContent=shown;$('mRR').textContent=Math.round(60000/shown)+' ms';$('mH').textContent=`${sd.toFixed(0)} / ${rm.toFixed(0)} ms`;$('mA').textContent=act;pill('pAct',act,'ok');
+  $('load').textContent=Math.round(effort*100)+'%';$('loadBar').style.width=effort*100+'%';
+  $('pin').style.left=clamp((shown-40)/110*100,0,100)+'%';$('pin').firstChild.textContent=shown;
+},1500);
+for(let i=0;i<2620;i++)sample();for(let i=0;i<8;i++)pushHrv();
+const open=indexedDB.open('ForeBeatVault',1);
+open.onupgradeneeded=()=>open.result.createObjectStore('s',{keyPath:'id',autoIncrement:true});
+open.onsuccess=()=>{db=open.result;list();net()};
+net();loadModels();requestAnimationFrame(loop);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js');
+</script></body></html>

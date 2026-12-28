@@ -1,17 +1,2 @@
-{
-  "name": "Fore Beat \u2014 AI Cardiac Early Warning",
-  "short_name": "Fore Beat",
-  "description": "Non-Invasive 3-Lead IoT ECG Monitor with On-Device Edge AI (1D-CNN + BiLSTM + XGBoost)",
-  "start_url": "./index.html",
-  "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#064E3B",
-  "theme_color": "#065F46",
-  "icons": [
-    {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23065F46'/%3E%3Cpath d='M22 104h34l16-42 22 76 18-50 14 16h44' fill='none' stroke='%236EE7B7' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
-    }
-  ]
-}
+{"name":"Fore Beat (Simulation Demo)","short_name":"ForeBeat Demo","start_url":"./","scope":"./","display":"standalone","orientation":"portrait","theme_color":"#065F46","background_color":"#064E3B",
+"icons":[{"src":"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%23065F46'/%3E%3Cpath d='M60 270h110l35-70 55 170 50-230 45 130h97' fill='none' stroke='%236EE7B7' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E","sizes":"any","type":"image/svg+xml","purpose":"any"}]}

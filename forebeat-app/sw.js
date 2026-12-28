@@ -1,40 +1,6 @@
-const CACHE_NAME = 'forebeat-pwa-v4';
-const CORE_ASSETS = [
-  './',
-  './index.html',
-  './manifest.json',
-  './models/forebeat_cnn.onnx',
-  './models/forebeat_bilstm.onnx',
-  './models/forebeat_xgb.onnx'
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(CORE_ASSETS.map((url) => cache.add(url)))
-    )
-  );
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
-});
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    fetch(event.request).then((resp) => {
-      if (resp && resp.status === 200 && event.request.url.startsWith('http')) {
-        const clone = resp.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
-      }
-      return resp;
-    }).catch(() => caches.match(event.request))
-  );
-});
+const C='forebeat-pwa-v4',O='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/';
+const FILES=['./','./index.html','./manifest.json','./models/forebeat_cnn.onnx','./models/forebeat_bilstm.onnx','./models/forebeat_xgb.onnx',O+'ort.wasm.min.js',O+'ort-wasm-simd-threaded.mjs',O+'ort-wasm-simd-threaded.wasm'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.allSettled(FILES.map(f=>c.add(f)))))});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C).map(n=>caches.delete(n)))).then(()=>clients.claim())));
+self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;
+e.respondWith(fetch(r).then(res=>{if(res.ok){const copy=res.clone();caches.open(C).then(c=>c.put(r,copy))}return res}).catch(()=>caches.match(r)))});
