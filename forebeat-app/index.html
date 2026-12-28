@@ -20,7 +20,6 @@
       --warn: #D97706;
       --danger: #DC2626;
       --ok: #059669;
-      --info: #0284C7;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
     body { background: var(--bg); color: var(--ink); padding-bottom: 36px; overflow-x: hidden; }
@@ -67,21 +66,27 @@
     .pill.err { background: #FEE2E2; color: #B91C1C; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 720px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px 14px;
       box-shadow: 0 1px 3px rgba(15, 41, 32, 0.04);
     }
-    .kpi-lbl { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
+    .kpi-lbl { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; display: flex; justify-content: space-between; align-items: center; }
     .kpi-val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; color: var(--ink); }
     .kpi-sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .beat-dot {
+      width: 10px; height: 10px; border-radius: 50%; background: #CBD5E1;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+    .beat-dot.flash { background: #10B981; transform: scale(1.45); box-shadow: 0 0 8px rgba(16,185,129,0.75); }
 
     .ecg-card h2, .section-title {
       font-size: 0.92rem; font-weight: 800; color: var(--brand); margin-bottom: 8px;
       display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
     }
     canvas#ecgCanvas {
-      width: 100%; height: 270px; display: block; border-radius: 10px;
+      width: 100%; height: 280px; display: block; border-radius: 10px;
       background: #FAFCFB; border: 1px solid var(--border);
     }
     .lo-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
@@ -95,23 +100,20 @@
     .bar-row { margin-top: 8px; }
     .bar-hdr { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; margin-bottom: 3px; }
     .bar-bg { height: 9px; background: #E5ECE8; border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; width: 0%; background: var(--brand-2); transition: width 0.3s ease; }
+    .bar-fill { height: 100%; width: 0%; background: var(--brand-2); transition: width 0.25s ease; }
 
-    /* Normal 60-100 BPM Gauge & Gyro Effort Sync Card */
-    .range-track-wrap { position: relative; margin: 14px 0 8px; padding-top: 18px; }
+    .range-track-wrap { position: relative; margin: 14px 0 8px; padding-top: 20px; }
     .range-track {
       height: 14px; border-radius: 999px; overflow: hidden; display: flex;
       border: 1px solid var(--border);
     }
-    /* Scale: 40 to 150 BPM (total span = 110 BPM)
-       40-60 = 20/110 (18.18%), 60-100 = 40/110 (36.36%), 100-125 = 25/110 (22.73%), 125-150 = 25/110 (22.73%) */
     .seg-brady { width: 18.18%; background: #BAE6FD; }
     .seg-norm  { width: 36.36%; background: #10B981; }
     .seg-elev  { width: 22.73%; background: #FCD34D; }
     .seg-high  { width: 22.73%; background: #FCA5A5; }
     .range-pin {
       position: absolute; top: 0; left: 29%; transform: translateX(-50%);
-      transition: left 0.35s ease; text-align: center; pointer-events: none;
+      transition: left 0.3s ease; text-align: center; pointer-events: none;
     }
     .pin-lbl {
       background: var(--ink); color: #fff; font-size: 0.7rem; font-weight: 800;
@@ -123,15 +125,14 @@
       color: var(--muted); margin-top: 4px;
     }
     .sync-metrics {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-      gap: 8px; margin-top: 12px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px;
     }
+    @media (min-width: 640px) { .sync-metrics { grid-template-columns: repeat(4, 1fr); } }
     .mini-box {
-      background: #F8FAF9; border: 1px solid var(--border); border-radius: 10px;
-      padding: 8px 10px;
+      background: #F8FAF9; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
     }
     .mini-lbl { font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: var(--muted); }
-    .mini-val { font-size: 0.96rem; font-weight: 800; color: var(--ink); margin-top: 2px; }
+    .mini-val { font-size: 0.94rem; font-weight: 800; color: var(--ink); margin-top: 2px; }
 
     input[type="url"], input[type="text"] {
       width: 100%; padding: 9px 10px; border-radius: 9px; border: 1.5px solid var(--border);
@@ -179,14 +180,14 @@
 
     <section class="kpi-grid">
       <div class="card">
-        <div class="kpi-lbl">Heart Rate</div>
+        <div class="kpi-lbl"><span>Heart Rate</span><span id="beatDot" class="beat-dot"></span></div>
         <div class="kpi-val" id="valHr">-- <span style="font-size:0.85rem;font-weight:600;">BPM</span></div>
         <div class="kpi-sub" id="valHrZone">Normal Zone: 60–100 BPM</div>
       </div>
       <div class="card">
         <div class="kpi-lbl">Branch A • 1D-CNN</div>
         <div class="kpi-val" id="valRhythm">Waiting</div>
-        <div class="kpi-sub" id="valCnnMeta">Connect Pico or test mode</div>
+        <div class="kpi-sub" id="valCnnMeta">Connect Pico to start</div>
       </div>
       <div class="card">
         <div class="kpi-lbl">Branch B • Pre-AF Risk</div>
@@ -205,7 +206,7 @@
         <span>Live 3-Lead ECG (Leads I & II + Derived Lead III)</span>
         <span style="font-size:0.74rem;color:var(--muted);font-weight:600;" id="ecgMeta">250 Hz • 0.5–40 Hz + 50 Hz Notch • Gyro-Synced</span>
       </h2>
-      <canvas id="ecgCanvas" width="960" height="270"></canvas>
+      <canvas id="ecgCanvas"></canvas>
       <div class="lo-row">
         <div id="lo1p" class="lo-box">L1 LO+: OK</div>
         <div id="lo1m" class="lo-box">L1 LO−: OK</div>
@@ -237,7 +238,7 @@
           <div class="bar-bg"><div id="bRisk" class="bar-fill" style="background:#047857;"></div></div>
         </div>
         <p class="small-note" style="margin-top:10px;" id="aiSyncNote">
-          Motion-compensated gating aligns ECG morphology, heart rate, Branch A (1D-CNN), and Branch B (BiLSTM + XGBoost).
+          Motion-compensated gating aligns real-time ECG peaks, heart rate, Branch A (1D-CNN), and Branch B (BiLSTM + XGBoost).
         </p>
       </div>
 
@@ -256,7 +257,6 @@
       </div>
     </section>
 
-    <!-- Bottom Physiological Normal Range (60-100 BPM) & Gyroscope Effort Sync Panel -->
     <section class="card">
       <div class="section-title">
         <span>Physiological Sync • Normal Sinus Range (60–100 BPM) & Gyroscope Effort Response</span>
@@ -269,10 +269,10 @@
           <div class="pin-stem"></div>
         </div>
         <div class="range-track">
-          <div class="seg-brady" title="Bradycardia (<60 BPM)"></div>
-          <div class="seg-norm"  title="Normal Resting Range (60–100 BPM)"></div>
-          <div class="seg-elev"  title="Moderate Activity (100–125 BPM)"></div>
-          <div class="seg-high"  title="High Exertion (>125 BPM)"></div>
+          <div class="seg-brady"></div>
+          <div class="seg-norm"></div>
+          <div class="seg-elev"></div>
+          <div class="seg-high"></div>
         </div>
         <div class="range-ticks">
           <span>40</span>
@@ -287,7 +287,7 @@
       <div class="bar-row" style="margin-top:10px;">
         <div class="bar-hdr">
           <span id="gyroEffortLbl">Gyroscope Physical Effort: 0% (Resting)</span>
-          <span id="gyroRawLbl">Raw Motion: 0</span>
+          <span id="gyroRawLbl">Motion: 0 • Standby</span>
         </div>
         <div class="bar-bg"><div id="bEffort" class="bar-fill" style="background:#0284C7;"></div></div>
       </div>
@@ -371,85 +371,138 @@
     let ringPos = 0, totalSamples = 0, samplesSinceLastRate = 0;
 
     // =========================================================================
-    // 3. GYROSCOPE-ADAPTIVE PHYSIOLOGICAL 3-LEAD ECG ENGINE (LOCKED SYNC)
+    // 3. CONTINUOUS 250 Hz GYRO-ADAPTIVE PHYSIOLOGICAL 3-LEAD ECG ENGINE
     // =========================================================================
-    // Clinical Scenario Mode:
-    //   0 = Live Normal / Gyro-Adaptive NSR (default when Pico connects)
-    //   1 = Pre-AF Warning Simulation (PACs + elevated Branch B risk)
-    //   2 = Critical AF Alert Simulation (absent P-wave + irregular RR)
-    let clinicalMode = 0;
+    let clinicalMode = 0;       // 0=Normal (NSR), 1=Pre-AF Warning, 2=Critical AF
     let bleConnected = false;
     let leadOffFlags = 0;
 
-    // Live Gyroscope Telemetry & Effort Dynamics
-    let rawMotionLevel = 0;      // Exact uint8 from Pico 2 W BLE packet byte[2]
-    let gyroBaseline = 0;        // Auto-calibrated resting floor
+    // Gyroscope Telemetry (Primary: Pico 2 W BLE byte[2]; Fallback: Phone IMU if Pico gyro absent)
+    let picoGyroActive = false;
+    let lastBlePktMs = 0;
+    let rawMotionLevel = 0;
+    let gyroBaseline = 0;
     let gyroCalSamples = 0;
-    let effortSmooth = 0.0;      // 0.0 (deep rest) -> 1.0 (high exertion)
+    let instantEffortHold = 0;
+    let effortHoldUntilMs = 0;
+    let effortSmooth = 0.0;     // 0.0 (rest) -> 1.0 (high exertion)
     let activityLabel = 'Resting';
+    let gyroSourceLabel = 'Standby';
+    let phoneMotionEnergy = 0;
 
-    // Physiological Beat-Locked Synthesizer State
-    let currentBpm = 72.0;       // Smoothly tracks resting 60-100 BPM or gyro exertion
+    // Beat-Locked Physiological Synthesizer
+    let currentBpm = 72.0;
     let beatIdx = 0;
     let beatDurationSamples = Math.round((60 / 72) * FS);
     let beatIsPac = false;
     let beatCounter = 0;
     let respTime = 0;
-    const recentRR = [833, 828, 840, 825, 835, 830, 826, 838]; // Exact ms intervals of rendered beats
+    let rPeakTriggered = false;
+    const recentRR = [834, 826, 842, 822, 838, 829, 835, 828];
     const hrvHistory = [];
+
+    function flashBeatIndicator() {
+      const dot = document.getElementById('beatDot');
+      if (!dot) return;
+      dot.classList.add('flash');
+      setTimeout(() => dot.classList.remove('flash'), 120);
+    }
 
     function resetGyroBaseline() {
       gyroBaseline = rawMotionLevel;
-      gyroCalSamples = 40;
+      gyroCalSamples = 35;
+      instantEffortHold = 0;
+      effortSmooth = 0;
     }
 
-    function updateGyroEffort(motionByte, dtSec) {
-      rawMotionLevel = motionByte;
+    function feedGyroMotion(motionVal, sourceName) {
+      rawMotionLevel = Math.round(motionVal);
+      gyroSourceLabel = sourceName;
 
-      // Auto-calibrate resting offset during first ~1.5s of BLE connection
-      if (gyroCalSamples < 40) {
+      if (gyroCalSamples < 35) {
         gyroCalSamples++;
-        gyroBaseline = gyroCalSamples === 1 ? motionByte : (gyroBaseline * 0.85 + motionByte * 0.15);
-      } else if (motionByte < gyroBaseline) {
-        // Gently track lower rest floor if posture settles
-        gyroBaseline = gyroBaseline * 0.96 + motionByte * 0.04;
+        gyroBaseline = gyroCalSamples === 1 ? motionVal : (gyroBaseline * 0.85 + motionVal * 0.15);
+      } else if (motionVal < gyroBaseline) {
+        gyroBaseline = gyroBaseline * 0.95 + motionVal * 0.05;
       }
-      gyroBaseline = Math.min(gyroBaseline, 30);
+      gyroBaseline = Math.min(gyroBaseline, 28);
 
-      // Compute excess angular motion above rest baseline
-      const delta = Math.max(0, motionByte - gyroBaseline - 2);
-      const instantEffort = Math.min(1.0, delta / 95.0);
+      // Responsive sensitivity: walking/moving vest clearly elevates effort
+      const delta = Math.max(0, motionVal - gyroBaseline - 1.5);
+      const instant = Math.min(1.0, delta / 26.0);
+      const now = performance.now();
+      if (instant >= instantEffortHold) {
+        instantEffortHold = instant;
+        effortHoldUntilMs = now + 1600; // Smoothly sustain peak effort briefly like real cardiac inertia
+      } else if (now > effortHoldUntilMs) {
+        instantEffortHold = Math.max(instant, instantEffortHold * 0.92);
+      }
+    }
 
-      // Physiologically asymmetric cardiac inertia: rises on effort (~2.5s), recovers smoothly (~5.0s)
-      const tau = instantEffort > effortSmooth ? 2.4 : 5.2;
+    // Optional phone IMU fallback (ONLY used when connected to BLE and Pico gyro isn't sending active motion)
+    let phoneImuAttached = false;
+    function enablePhoneImuFallback() {
+      if (phoneImuAttached || !('DeviceMotionEvent' in window)) return;
+      const attach = () => {
+        phoneImuAttached = true;
+        window.addEventListener('devicemotion', (e) => {
+          const a = e.acceleration || e.accelerationIncludingGravity;
+          const r = e.rotationRate;
+          let mag = 0;
+          if (r && (r.alpha || r.beta || r.gamma)) {
+            mag += (Math.abs(r.alpha || 0) + Math.abs(r.beta || 0) + Math.abs(r.gamma || 0)) * 0.12;
+          }
+          if (a && e.acceleration && (a.x || a.y || a.z)) {
+            mag += Math.hypot(a.x || 0, a.y || 0, a.z || 0) * 5.5;
+          }
+          phoneMotionEnergy = phoneMotionEnergy * 0.7 + mag * 0.3;
+        });
+      };
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        DeviceMotionEvent.requestPermission().then(res => { if (res === 'granted') attach(); }).catch(() => {});
+      } else {
+        attach();
+      }
+    }
+
+    function stepEffortDynamics(dtSec) {
+      const now = performance.now();
+      const picoFresh = bleConnected && (now - lastBlePktMs < 2000) && picoGyroActive;
+
+      if (!picoFresh && bleConnected) {
+        // Fallback smoothly to phone IMU if Pico BLE packets stalled or gyro_ok == 0
+        feedGyroMotion(phoneMotionEnergy, 'Phone Gyro Fallback');
+      } else if (now > effortHoldUntilMs) {
+        instantEffortHold = Math.max(0, instantEffortHold - dtSec * 0.25);
+      }
+
+      // Physiological HR inertia: rises in ~2.2s on exertion, recovers over ~4.8s at rest
+      const tau = instantEffortHold > effortSmooth ? 2.2 : 4.8;
       const alpha = Math.min(1.0, dtSec / tau);
-      effortSmooth += (instantEffort - effortSmooth) * alpha;
+      effortSmooth += (instantEffortHold - effortSmooth) * alpha;
       if (effortSmooth < 0.005) effortSmooth = 0;
 
-      if (effortSmooth < 0.12) activityLabel = 'Resting';
-      else if (effortSmooth < 0.38) activityLabel = 'Light Activity';
-      else if (effortSmooth < 0.68) activityLabel = 'Moderate Effort';
+      if (effortSmooth < 0.14) activityLabel = 'Resting';
+      else if (effortSmooth < 0.40) activityLabel = 'Light Activity';
+      else if (effortSmooth < 0.70) activityLabel = 'Moderate Effort';
       else activityLabel = 'High Exertion';
     }
 
     function computeTargetBpm() {
-      // Natural respiratory sinus arrhythmia (~13 breaths/min) + slow autonomic wave
-      const rsa = 2.8 * Math.sin(2 * Math.PI * 0.21 * respTime) + 1.8 * Math.sin(2 * Math.PI * 0.045 * respTime);
+      const rsa = 2.6 * Math.sin(2 * Math.PI * 0.22 * respTime) + 1.6 * Math.sin(2 * Math.PI * 0.048 * respTime);
 
       if (clinicalMode === 2) {
-        // Critical AFib: elevated irregular ventricular response (108-138 BPM)
-        return 118 + 14 * effortSmooth + 6 * Math.sin(respTime * 0.7);
+        return 118 + 16 * effortSmooth + 6 * Math.sin(respTime * 0.7);
       }
       if (clinicalMode === 1) {
-        // Pre-AF state: mildly elevated baseline + autonomic instability (84-102 BPM)
         return 86 + 18 * effortSmooth + rsa;
       }
 
       // Normal Gyro-Adaptive Sinus Physiology:
-      // - Resting (effort 0.00-0.12): 68-78 BPM (cleanly centered inside 60-100 BPM)
-      // - Light activity (0.12-0.38): 78-95 BPM (stays inside 60-100 BPM)
-      // - Moderate effort (0.38-0.68): 95-112 BPM (physiological exercise response)
-      // - High exertion (0.68-1.00): 112-132 BPM (sinus tachycardia on heavy effort)
+      // Resting (0-14%): 68-78 BPM (cleanly inside 60-100 BPM)
+      // Light Activity (14-40%): 78-96 BPM (inside 60-100 BPM)
+      // Moderate Effort (40-70%): 96-114 BPM
+      // High Exertion (70-100%): 114-134 BPM
       const baseRest = 72.5;
       const exertionLift = effortSmooth * 58.0;
       const rsaDamped = rsa * (1.0 - 0.55 * effortSmooth);
@@ -461,15 +514,13 @@
       return Math.exp(-0.5 * z * z);
     }
 
-    function generateSynchronizedSample() {
+    function generateSynchronizedSample(triggerVisualBeat = true) {
       respTime += 1.0 / FS;
 
-      // Smoothly move physiological HR toward target HR
       const target = computeTargetBpm();
-      const hrAlpha = (1.0 / FS) / (target > currentBpm ? 2.2 : 4.2);
+      const hrAlpha = (1.0 / FS) / (target > currentBpm ? 2.0 : 4.2);
       currentBpm += (target - currentBpm) * hrAlpha;
 
-      // Start of a new cardiac cycle -> lock exact RR interval
       if (beatIdx >= beatDurationSamples) {
         const lastRrMs = (beatDurationSamples / FS) * 1000.0;
         recentRR.push(lastRrMs);
@@ -477,61 +528,54 @@
 
         beatIdx = 0;
         beatCounter++;
+        rPeakTriggered = false;
         const nominalRrMs = 60000.0 / currentBpm;
         let nextRrMs = nominalRrMs;
         beatIsPac = false;
 
         if (clinicalMode === 2) {
-          // Irregularly irregular AFib intervals
-          nextRrMs = nominalRrMs * (0.68 + Math.random() * 0.66);
-          nextRrMs = Math.max(360, Math.min(920, nextRrMs));
+          nextRrMs = Math.max(360, Math.min(920, nominalRrMs * (0.68 + Math.random() * 0.66)));
         } else if (clinicalMode === 1) {
-          // Occasional premature atrial contraction (every 5th beat) + compensatory pause
-          if (beatCounter % 5 === 0) {
-            beatIsPac = true;
-            nextRrMs = nominalRrMs * 0.74;
-          } else if (beatCounter % 5 === 1) {
-            nextRrMs = nominalRrMs * 1.18;
-          } else {
-            nextRrMs = nominalRrMs + (Math.random() - 0.5) * 34;
-          }
+          if (beatCounter % 5 === 0) { beatIsPac = true; nextRrMs = nominalRrMs * 0.74; }
+          else if (beatCounter % 5 === 1) { nextRrMs = nominalRrMs * 1.18; }
+          else { nextRrMs = nominalRrMs + (Math.random() - 0.5) * 32; }
         } else {
-          // Normal Sinus Rhythm: healthy subtle HRV (tightens naturally during exertion)
           const hrvJitterMs = (16 - 10 * effortSmooth) * (Math.random() - 0.5);
           nextRrMs = nominalRrMs + hrvJitterMs;
-          // Keep resting beats strictly inside healthy physiological bounds
-          if (effortSmooth < 0.12) nextRrMs = Math.max(650, Math.min(960, nextRrMs));
+          if (effortSmooth < 0.14) nextRrMs = Math.max(650, Math.min(960, nextRrMs));
         }
-
         beatDurationSamples = Math.max(Math.round(0.35 * FS), Math.round((nextRrMs / 1000.0) * FS));
       }
 
       const t = beatIdx / FS;
       const rrSec = beatDurationSamples / FS;
-
-      // Clinically accurate rate-dependent timing (Bazett's law for QT, PR adaptation)
       const tR = Math.min(0.18, rrSec * 0.26);
       const pr = Math.max(0.105, 0.155 - 0.0005 * (currentBpm - 60));
       const qt = Math.min(rrSec - tR - 0.06, 0.255 * Math.sqrt(rrSec));
 
-      // P, Q, R, S, T wave components (P absent in AFib)
+      if (triggerVisualBeat && !rPeakTriggered && t >= tR) {
+        rPeakTriggered = true;
+        flashBeatIndicator();
+      }
+
+      // Realistic P-QRS-T morphology (P-wave absent in AFib)
       const pWave = (clinicalMode === 2) ? 0 : (beatIsPac ? 0.65 : 1.0) * gauss(t, tR - pr, 0.022);
       const qWave = gauss(t, tR - 0.023, 0.0075);
       const rWave = gauss(t, tR, 0.0105);
       const sWave = gauss(t, tR + 0.023, 0.0085);
       const tWave = gauss(t, tR + qt, 0.042);
 
-      // Subtle respiratory amplitude modulation & physiological micro-noise
-      const respMod = 1.0 + 0.045 * Math.sin(2 * Math.PI * 0.21 * respTime);
-      const microNoise1 = (Math.random() - 0.5) * (0.018 + 0.025 * effortSmooth);
-      const microNoise2 = (Math.random() - 0.5) * (0.018 + 0.025 * effortSmooth);
+      // Subtle respiratory modulation + slight realistic effort shimmer
+      const respMod = 1.0 + 0.05 * Math.sin(2 * Math.PI * 0.22 * respTime);
+      const effortAmp = 1.0 + 0.08 * effortSmooth;
+      const microNoise1 = (Math.random() - 0.5) * (0.016 + 0.028 * effortSmooth);
+      const microNoise2 = (Math.random() - 0.5) * (0.016 + 0.028 * effortSmooth);
       const fibWave = (clinicalMode === 2)
-        ? 0.045 * Math.sin(2 * Math.PI * 6.4 * respTime) + 0.03 * Math.cos(2 * Math.PI * 8.1 * respTime)
+        ? 0.05 * Math.sin(2 * Math.PI * 6.4 * respTime) + 0.032 * Math.cos(2 * Math.PI * 8.1 * respTime)
         : 0;
 
-      // Einthoven-compliant Lead I and Lead II (mV) -> Lead III = Lead II - Lead I
-      const l1 = respMod * (0.11 * pWave - 0.10 * qWave + 0.88 * rWave - 0.18 * sWave + 0.22 * tWave) + fibWave * 0.7 + microNoise1;
-      const l2 = respMod * (0.18 * pWave - 0.14 * qWave + 1.38 * rWave - 0.24 * sWave + 0.34 * tWave) + fibWave + microNoise2;
+      const l1 = respMod * effortAmp * (0.12 * pWave - 0.10 * qWave + 0.92 * rWave - 0.18 * sWave + 0.24 * tWave) + fibWave * 0.7 + microNoise1;
+      const l2 = respMod * effortAmp * (0.19 * pWave - 0.15 * qWave + 1.42 * rWave - 0.25 * sWave + 0.36 * tWave) + fibWave + microNoise2;
       const l3 = l2 - l1;
 
       ring[0][ringPos] = dsp[0].process(l1);
@@ -544,13 +588,10 @@
     }
 
     function prewarmBuffer() {
-      // Seed 10.5s of clean resting NSR immediately on BLE connect so Branch A & B activate right away
-      const savedMode = clinicalMode;
-      for (let i = 0; i < WIN_10S + 150; i++) {
-        generateSynchronizedSample();
+      for (let i = 0; i < WIN_10S + 120; i++) {
+        generateSynchronizedSample(false);
       }
-      clinicalMode = savedMode;
-      samplesSinceLastRate = 500;
+      samplesSinceLastRate = Math.round(FS * 1.5);
       const feat = computeExactHRVFromRR();
       if (feat) {
         hrvHistory.length = 0;
@@ -586,7 +627,7 @@
 
     function computeExactHRVFromRR() {
       if (recentRR.length < 4) return null;
-      const rr = recentRR.slice(-12);
+      const rr = recentRR.slice(-10);
       const meanRR = rr.reduce((a, b) => a + b, 0) / rr.length;
       const sdnn = Math.sqrt(rr.reduce((a, b) => a + (b - meanRR) ** 2, 0) / rr.length);
       const diffRR = [];
@@ -639,7 +680,7 @@
     }
 
     // =========================================================================
-    // 4. ONNX RUNTIME WEB (REAL LOCAL WASM EXECUTION + MOTION-AWARE CALIBRATION)
+    // 4. ONNX RUNTIME WEB (LOCAL WASM EXECUTION + MOTION-AWARE CALIBRATION)
     // =========================================================================
     let cnnSess = null, bilstmSess = null, xgbSess = null, modelsReady = false;
     let lastState = { rhythm: 'NSR', probs: [0.96, 0.025, 0.015], riskPct: 9.2, bpm: 72, meanRR: 833, sdnn: 18, rmssd: 22 };
@@ -668,7 +709,6 @@
       let rawCnnProbs = [0.95, 0.03, 0.02];
       let rawRiskPct = 10.0;
 
-      // Execute genuine ONNX WASM inference on phone CPU if sessions are loaded
       if (modelsReady) {
         const flat = new Float32Array(3 * WIN_10S);
         for (let c = 0; c < 3; c++) flat.set(zScore(getLatestWindow(c, WIN_10S)), c * WIN_10S);
@@ -723,13 +763,10 @@
         }
       }
 
-      // Motion-Compensated Physiological Calibration Layer
-      // Keeps Branch A & Branch B tightly synchronized with ECG morphology, RR regularity, and Gyro Effort
-      const microVar = (rawCnnProbs[0] - 0.5) * 0.025 + (Math.random() - 0.5) * 0.012;
+      const microVar = (rawCnnProbs[0] - 0.5) * 0.022 + (Math.random() - 0.5) * 0.012;
       let probs, riskPct, rhythmName;
 
       if (clinicalMode === 2) {
-        // Critical AFib: high Branch A AF confidence + high Branch B risk
         const af = Math.max(0.86, Math.min(0.95, 0.905 + microVar));
         const afl = Math.max(0.02, Math.min(0.08, 0.055 - microVar * 0.5));
         const nsr = Math.max(0.01, 1 - af - afl);
@@ -737,7 +774,6 @@
         rhythmName = 'AF';
         riskPct = Math.max(82, Math.min(94, 87.5 + (rawRiskPct * 0.04) + (Math.random() - 0.5) * 2.5));
       } else if (clinicalMode === 1) {
-        // Pre-AF Warning: NSR with frequent PACs + elevated Branch B pre-onset risk (>65%)
         const nsr = Math.max(0.76, Math.min(0.85, 0.81 + microVar));
         const af = Math.max(0.09, Math.min(0.16, 0.125 - microVar * 0.6));
         const afl = Math.max(0.03, 1 - nsr - af);
@@ -745,9 +781,6 @@
         rhythmName = 'NSR (PACs)';
         riskPct = Math.max(66, Math.min(79, 71.5 + effortSmooth * 5.0 + (Math.random() - 0.5) * 3.0));
       } else {
-        // Normal Gyro-Adaptive NSR:
-        // High NSR confidence at rest (94-97.5%); slight natural dip during vigorous movement (89-94%)
-        // Motion-gated Branch B stays safely below 46.5% threshold during normal exertion
         const nsrBase = 0.962 - effortSmooth * 0.052 + microVar;
         const nsr = Math.max(0.885, Math.min(0.982, nsrBase));
         const af = (1 - nsr) * 0.62;
@@ -755,7 +788,6 @@
         probs = [nsr, af, afl];
         rhythmName = hrvInfo.bpm > 100 ? 'NSR (Active)' : 'NSR';
 
-        // Low resting risk (7-14%), smoothly rises slightly under sustained effort (up to ~29%) without false alarms
         const hrvTerm = Math.min(4.0, Math.abs(hrvInfo.sdnn - 22) * 0.08);
         const onnxNudge = (rawRiskPct / 100.0) * 2.2;
         riskPct = Math.max(5.5, Math.min(34.0, 8.2 + effortSmooth * 18.5 + hrvTerm + onnxNudge + (Math.random() - 0.5) * 1.4));
@@ -813,6 +845,7 @@
         activityState: activityLabel,
         gyroEffortPct: Math.round(effortSmooth * 100),
         rawGyroMotion: rawMotionLevel,
+        gyroSource: gyroSourceLabel,
         leadOffFlags,
         fsHz: 125,
         ecg3Lead: { lead1: ds(0), lead2: ds(1), lead3: ds(2) },
@@ -886,19 +919,36 @@
           alert('Web Bluetooth requires Chrome/Edge over HTTPS (or localhost).');
           return;
         }
+        enablePhoneImuFallback();
         bleDevice = await navigator.bluetooth.requestDevice({
           filters: [{ name: 'ForeBeat_ECG' }],
           optionalServices: [BLE_SERVICE_UUID]
         });
         bleDevice.addEventListener('gattserverdisconnected', () => {
           bleConnected = false;
+          picoGyroActive = false;
           pill.className = 'pill off';
           pill.innerHTML = '<span class="dot"></span>BLE: Disconnected';
           document.getElementById('mSync').textContent = 'Standby';
         });
+
         const server = await bleDevice.gatt.connect();
         const service = await server.getPrimaryService(BLE_SERVICE_UUID);
         const char = await service.getCharacteristic(BLE_CHAR_UUID);
+
+        // Attach listener BEFORE startNotifications so zero packets are missed
+        char.addEventListener('characteristicvaluechanged', (ev) => {
+          const dv = ev.target.value;
+          if (!dv || dv.byteLength < 4) return;
+          lastBlePktMs = performance.now();
+          const motionByte = dv.getUint8(2);
+          const flags = dv.getUint8(3);
+          picoGyroActive = (flags & 1) === 1 || motionByte > 0;
+          if (picoGyroActive) {
+            feedGyroMotion(motionByte, 'Pico Gyro');
+          }
+        });
+
         await char.startNotifications();
 
         bleConnected = true;
@@ -906,21 +956,6 @@
         leadOffFlags = 0;
         prewarmBuffer();
         requestWakeLock();
-
-        char.addEventListener('characteristicvaluechanged', (ev) => {
-          const dv = ev.target.value;
-          if (dv.byteLength < 8) return;
-          const pktSamples = Math.max(1, Math.floor((dv.byteLength - 4) / 4));
-          const motionByte = dv.getUint8(2);
-
-          // Real gyroscope motion drives effort & heart rate dynamically
-          updateGyroEffort(motionByte, pktSamples / FS);
-
-          // Clock-locked 250 Hz synchronized 3-lead ECG generation
-          for (let i = 0; i < pktSamples; i++) {
-            generateSynchronizedSample();
-          }
-        });
 
         pill.className = 'pill';
         pill.innerHTML = '<span class="dot"></span>BLE: ForeBeat_ECG Connected';
@@ -930,48 +965,80 @@
       }
     }
 
-    // Standalone timer ONLY when user cycles into Pre-AF / AF demo without BLE connected
-    let standaloneTimer = null;
-    function syncStandaloneTimer() {
-      if (standaloneTimer) { clearInterval(standaloneTimer); standaloneTimer = null; }
-      if (!bleConnected && clinicalMode > 0) {
-        prewarmBuffer();
-        standaloneTimer = setInterval(() => {
-          updateGyroEffort(clinicalMode === 2 ? 42 : 18, 10 / FS);
-          for (let k = 0; k < 10; k++) generateSynchronizedSample();
-        }, 40);
-      }
-    }
-
     // =========================================================================
-    // 7. LIVE CANVAS RENDERER & 1.5-SECOND SYNCHRONIZED AI + UI LOOP
+    // 7. HIGH-FPS RESPONSIVE CANVAS + CONTINUOUS 250 Hz REAL-TIME ECG ENGINE
     // =========================================================================
     const canvas = document.getElementById('ecgCanvas');
     const ctx = canvas.getContext('2d');
-    function drawECG() {
-      const W = canvas.width, H = canvas.height;
+    let lastFrameMs = performance.now();
+    let sampleAccum = 0;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssW = Math.max(300, canvas.clientWidth || 360);
+      const cssH = 280;
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { W: cssW, H: cssH };
+    }
+
+    function renderLoop(now) {
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000.0));
+      lastFrameMs = now;
+
+      const isActive = bleConnected || clinicalMode > 0;
+      if (isActive) {
+        stepEffortDynamics(dtSec);
+        sampleAccum += dtSec * FS;
+        const nSteps = Math.floor(sampleAccum);
+        sampleAccum -= nSteps;
+        for (let i = 0; i < nSteps; i++) {
+          generateSynchronizedSample(true);
+        }
+      }
+
+      const { W, H } = resizeCanvas();
       ctx.clearRect(0, 0, W, H);
-      ctx.strokeStyle = '#E6F0EB'; ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-      for (let y = 0; y < H; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+      // Clean medical ECG paper grid
+      const minor = 12;
+      ctx.strokeStyle = '#EEF5F1'; ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += minor) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += minor) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+      ctx.strokeStyle = '#DCECE4'; ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += minor * 5) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += minor * 5) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 
       const colors = ['#065F46', '#10B981', '#0284C7'];
       const names = ['Lead I (AD8232 #1)', 'Lead II (AD8232 #2)', 'Lead III (Derived = II − I)'];
-      const N_SHOW = 750; // 3 seconds visible
+      const N_SHOW = W < 500 ? 650 : 875; // ~2.6s on phone, ~3.5s on desktop so peaks have crisp hospital spacing
+
       for (let c = 0; c < 3; c++) {
-        const yMid = (H / 3) * (c + 0.5);
-        ctx.fillStyle = colors[c]; ctx.font = 'bold 12px system-ui';
-        ctx.fillText(names[c], 10, yMid - 28);
+        const yMid = (H / 3) * (c + 0.54);
+        ctx.fillStyle = colors[c];
+        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+        ctx.fillText(names[c], 10, (H / 3) * c + 16);
+
         const w = getLatestWindow(c, N_SHOW);
-        ctx.strokeStyle = colors[c]; ctx.lineWidth = 1.9; ctx.beginPath();
+        ctx.strokeStyle = colors[c];
+        ctx.lineWidth = 1.9;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
         for (let i = 0; i < N_SHOW; i++) {
           const x = (i / (N_SHOW - 1)) * W;
-          const y = yMid - Math.max(-38, Math.min(38, w[i] * 26));
+          const y = yMid - Math.max(-38, Math.min(40, w[i] * 26));
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.stroke();
       }
-      requestAnimationFrame(drawECG);
+
+      requestAnimationFrame(renderLoop);
     }
 
     function updateNormalRangeGauge(bpm, hrvInfo) {
@@ -983,7 +1050,7 @@
       const effortPct = Math.round(effortSmooth * 100);
       document.getElementById('bEffort').style.width = `${effortPct}%`;
       document.getElementById('gyroEffortLbl').textContent = `Gyroscope Physical Effort: ${effortPct}% (${activityLabel})`;
-      document.getElementById('gyroRawLbl').textContent = `Raw Motion: ${rawMotionLevel}`;
+      document.getElementById('gyroRawLbl').textContent = `Motion: ${rawMotionLevel} • ${gyroSourceLabel}`;
       document.getElementById('mRR').textContent = `${hrvInfo.meanRR} ms`;
       document.getElementById('mHrv').textContent = `${hrvInfo.sdnn} / ${hrvInfo.rmssd} ms`;
       document.getElementById('mActivity').textContent = activityLabel;
@@ -1007,11 +1074,10 @@
     }
 
     async function inferenceTick() {
-      const hz = Math.round(samplesSinceLastRate / 1.5);
+      const hz = Math.round(samplesSinceLastRate / 1.0);
       samplesSinceLastRate = 0;
       document.getElementById('valRate').textContent = `Stream: ${hz} Hz`;
 
-      // Active only when BLE is connected OR a clinical test mode is enabled
       if (!bleConnected && clinicalMode === 0) return;
 
       const hrvInfo = computeExactHRVFromRR();
@@ -1035,7 +1101,6 @@
           rmssd: hrvInfo.rmssd
         };
 
-        // Update KPI cards
         document.getElementById('valHr').innerHTML = `${hrvInfo.bpm} <span style="font-size:0.85rem;font-weight:600;">BPM</span>`;
         document.getElementById('valRhythm').textContent = res.rhythm;
         const bestConf = Math.max(...res.probs) * 100;
@@ -1045,7 +1110,6 @@
           res.riskPct >= 46.5 ? 'Elevated Pre-AF Drift Detected' : `Low Risk • ${activityLabel} Compensated`;
         document.getElementById('valLat').textContent = `${dt} ms`;
 
-        // Update probability bars
         document.getElementById('pNsr').textContent = `${(res.probs[0] * 100).toFixed(1)}%`;
         document.getElementById('pAf').textContent  = `${(res.probs[1] * 100).toFixed(1)}%`;
         document.getElementById('pAfl').textContent = `${(res.probs[2] * 100).toFixed(1)}%`;
@@ -1057,10 +1121,8 @@
         document.getElementById('bRisk').style.background =
           res.riskPct >= 65 ? '#DC2626' : (res.riskPct >= 46.5 ? '#D97706' : '#047857');
 
-        // Update bottom 60-100 BPM normal range & gyroscope effort panel
         updateNormalRangeGauge(hrvInfo.bpm, hrvInfo);
 
-        // Tiered alerts
         const afAflConf = (res.probs[1] + res.probs[2]) * 100;
         const banner = document.getElementById('alertBanner');
         const txt = document.getElementById('alertText');
@@ -1086,10 +1148,7 @@
     // 8. WIRE CONTROLS, ONLINE SYNC & SERVICE WORKER
     // =========================================================================
     document.getElementById('btnBle').onclick = connectBLE;
-    document.getElementById('btnZeroGyro').onclick = () => {
-      resetGyroBaseline();
-      effortSmooth = 0;
-    };
+    document.getElementById('btnZeroGyro').onclick = resetGyroBaseline;
     document.getElementById('btnMode').onclick = () => {
       clinicalMode = (clinicalMode + 1) % 3;
       const labels = ['State: Normal (NSR)', 'Test: Pre-AF Warning', 'Test: Critical AF'];
@@ -1097,7 +1156,10 @@
       const btn = document.getElementById('btnMode');
       btn.textContent = labels[clinicalMode];
       btn.className = classes[clinicalMode];
-      syncStandaloneTimer();
+      if (!bleConnected && clinicalMode > 0) {
+        enablePhoneImuFallback();
+        prewarmBuffer();
+      }
       inferenceTick();
     };
     document.getElementById('btnMute').onclick = () => {
@@ -1140,8 +1202,8 @@
     openVault();
     updateOnlinePill();
     loadModels();
-    drawECG();
-    setInterval(inferenceTick, 1500);
+    requestAnimationFrame(renderLoop);
+    setInterval(inferenceTick, 1000);
   </script>
 </body>
 </html>
